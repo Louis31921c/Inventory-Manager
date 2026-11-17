@@ -16,3 +16,10 @@ supplier-contacts.csv
 stock-manager-chat-context.md
 .env
 **/.env
+
+# keys and tokens never go in the repo
+github_pat_*
+id_ed25519*
+id_rsa*
+*.pem
+*.key
