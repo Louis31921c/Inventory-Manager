@@ -1119,11 +1119,10 @@
     <div id="chat-note"></div>
 
     <p class="eyebrow">Slack</p>
-    <p class="muted" id="slack-state"></p>
     <div class="row">
-      <label class="field grow"><span>Bot token (xoxb-)</span>
+      <label class="field grow"><span>Bot token </span>
         <input id="slack-bot-token" type="password" autocomplete="new-password"></label>
-      <label class="field grow"><span>App token (xapp-)</span>
+      <label class="field grow"><span>App token </span>
         <input id="slack-app-token" type="password" autocomplete="new-password"></label>
     </div>
     <div class="row">
@@ -1137,10 +1136,6 @@
     </div>
     <div id="slack-note"></div>
 
-    <p class="muted">Both answer the same commands: <code>/basket</code>---
-      <code>/basket_show</code>--- <code>/basket_clear</code>--- <code>/purchase</code>---
-      <code>/quote</code>--- <code>/stock</code>. On Slack, <code>/basket</code> with
-      nothing after it opens the form.</p>
   </div>
 
   <div class="card">
@@ -3993,7 +3988,8 @@ async function loadBaskets() {
   $("chat-channels").value = (chat.channels ?? []).join(", ");
 
   // Slack wants both tokens before it can open its socket, so say which one is missing.
-  $("slack-state").textContent = slack.ready
+  const slackLine = $("slack-state") ?? {};          // the status line was taken off the page
+  slackLine.textContent = slack.ready
     ? `Bot ready · ${slack.channels.length ? slack.channels.join(", ") : "every channel"}`
     : (!slack.installed ? "Library missing: pip install 'stock-manager[slack]'"
       : !slack.bot_token_set && !slack.app_token_set ? "No token stored yet."
