@@ -3131,7 +3131,10 @@ async def draft_order(request: Request, body: OrderDraft):
 @app.get("/api/anomalies")
 def read_anomalies():
     """Every finding of the anomaly engine, the costliest first."""
-    return {"anomalies": anomalies.find(config.db_path)}
+    found = anomalies.find(config.db_path)
+    for row in found:
+        row["article"], row["reason"] = watch.split_article(row["key"], row["title"])
+    return {"anomalies": found}
 
 
 _matched_cache = {"at": 0.0, "bills": []}

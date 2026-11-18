@@ -2636,38 +2636,6 @@ function renderOrders() {
     actions.append(confirmButton("Delete", () => api(`/api/orders/${sheet.id}`, { method: "DELETE" })));
     title.append(actions);
 
-    // Who it ships to and on what terms, saved as you pick it.
-    const terms = el("div", { className: "row tight ship" });
-    const contact = el("select", { className: "cell" });
-    contactChoices(contact, sheet.contact_id);
-    const incoterm = el("select", { className: "cell" });
-    incotermChoices(incoterm, sheet.incoterm);
-    const shipBy = el("input", { className: "cell", type: "date", value: sheet.ship_by ?? "" });
-    const save = async () => {
-      // A contact with its own terms fills the incoterm in when the order has none.
-      const chosen = contactRows.find((row) => String(row.contact_id) === contact.value);
-      if (!incoterm.value && chosen?.incoterm) incoterm.value = chosen.incoterm;
-      try {
-        await api(`/api/orders/${sheet.id}/terms`, patchJson({
-          contact_id: contact.value ? Number(contact.value) : null,
-          incoterm: incoterm.value || "",
-          ship_by: shipBy.value || "",
-        }));
-        await refresh();
-      } catch (e) {
-        notice($("global-notice"), "bad", e.message);
-      }
-    };
-    for (const box of [contact, incoterm, shipBy]) box.addEventListener("change", save);
-    terms.append(el("span", { className: "legend", textContent: "ships to" }), contact,
-                 el("span", { className: "legend", textContent: "incoterm" }), incoterm,
-                 el("span", { className: "legend", textContent: "ship by" }), shipBy);
-    if (sheet.contact) {
-      const reach = [sheet.contact.person, sheet.contact.phone, sheet.contact.email,
-                     sheet.contact.address].filter(Boolean).join(" · ");
-      if (reach) terms.append(el("span", { className: "desig", textContent: reach }));
-    }
-
     const table = el("table", { className: "order-table" });
     renderTable(table, [
       { label: "#", numeric: true, cell: (line) => String(line.line_no) },
@@ -2686,7 +2654,6 @@ function renderOrders() {
 
     return el("div", { className: "sheet" }, [
       title,
-      terms,
       el("div", { className: "sheet-body" }, [el("div", { className: "scroll-x" }, [table])]),
     ]);
   }));
@@ -4633,8 +4600,9 @@ async function loadAnomalies() {
     const data = await api("/api/anomalies");
     renderTable($("table-anomalies"), [
       { label: "Kind", cell: (row) => document.createTextNode(ANOMALY_KINDS[row.key.split(":")[0]] ?? "Other") },
+      { label: "Article", cell: (row) => document.createTextNode(row.article ?? "—") },
       { label: "What", cell: (row) => el("div", {}, [
-          el("strong", { textContent: row.title }),
+          el("strong", { textContent: row.reason ?? row.title }),
           el("div", { className: "desig", textContent: row.detail })]) },
       { label: "Impact", numeric: true, cell: (row) => document.createTextNode(
           row.key.startsWith("anomaly-lead") ? `${row.impact.toFixed(0)} days`
@@ -4671,8 +4639,9 @@ async function loadInbox() {
     const data = await api("/api/inbox");
     renderTable($("table-inbox"), [
       { label: "Severity", cell: (row) => document.createTextNode(row.severity) },
+      { label: "Article", cell: (row) => document.createTextNode(row.article ?? "—") },
       { label: "What", cell: (row) => el("div", {}, [
-          el("strong", { textContent: row.title }),
+          el("strong", { textContent: row.reason ?? row.title }),
           el("div", { className: "desig", textContent: row.detail ?? "" })]) },
       { label: "Since", cell: (row) => document.createTextNode(row.since.replace("T", " ")) },
       { label: "", cell: (row) => (row.kind === "request" || INBOX_GOES[row.kind])

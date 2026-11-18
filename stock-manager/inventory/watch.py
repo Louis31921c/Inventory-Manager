@@ -192,6 +192,23 @@ def scan(db_path, today=None):
     return new
 
 
+ARTICLE_KEYS = ("stockout", "short", "price", "anomaly-use", "anomaly-price")
+
+
+def split_article(key, title):
+    """(article, reason) for a notice about one article, so a screen can show them apart.
+    Titles read "BOLT M8: use spiked"; the article is the start of the title and the rest is the reason.
+    Anything else comes back as (None, title)."""
+    kind, _, rest = (key or "").partition(":")
+    if kind not in ARTICLE_KEYS or not rest:
+        return None, title
+    for candidate in (rest, rest.rsplit(":", 1)[0]):      # anomaly-price keys end with the supplier
+        if candidate and (title or "").startswith(candidate):
+            reason = title[len(candidate):].lstrip(": ").strip()
+            return candidate, reason or title
+    return None, title
+
+
 def open_notices(db_path, limit=100):
     rows = db.read(db_path, """
             SELECT notice_id, key, kind, severity, title, detail, first_seen
@@ -199,8 +216,12 @@ def open_notices(db_path, limit=100):
             ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1
                                    WHEN 'normal' THEN 2 ELSE 3 END, first_seen
             LIMIT ?""", [limit])
-    return [{"notice_id": i, "key": k, "kind": kind, "severity": sev, "title": t, "detail": d,
-             "since": f.isoformat(timespec="minutes")} for i, k, kind, sev, t, d, f in rows]
+    out = []
+    for i, k, kind, sev, t, d, f in rows:
+        article, reason = split_article(k, t)
+        out.append({"notice_id": i, "key": k, "kind": kind, "severity": sev, "title": t, "article": article,
+                    "reason": reason, "detail": d, "since": f.isoformat(timespec="minutes")})
+    return out
 
 
 # ---- pushing out ----------------------------------------------------------

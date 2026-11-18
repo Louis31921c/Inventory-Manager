@@ -72,3 +72,12 @@ def test_an_order_is_billed_to_the_company_unless_it_names_someone_else(tmp_path
     assert outbox.bill_to(path, plain)["address"] == "1 rue X"
     assert outbox.bill_to(path, other)["company"] == "ELSE"
     assert outbox.bill_to_lines(outbox.bill_to(path, plain))[0] == "Facturation à : ACME"
+
+
+def test_a_notice_about_an_article_splits_the_name_from_the_reason():
+    from inventory import watch
+    assert watch.split_article("anomaly-use:BOLT M8", "BOLT M8: use spiked") == ("BOLT M8", "use spiked")
+    assert watch.split_article("stockout:NUT", "NUT is at zero") == ("NUT", "is at zero")
+    assert watch.split_article("anomaly-price:NUT:ACME", "NUT: price rose 30% out of line") == (
+        "NUT", "price rose 30% out of line")
+    assert watch.split_article("bill:3", "ACME bill 3 is due") == (None, "ACME bill 3 is due")

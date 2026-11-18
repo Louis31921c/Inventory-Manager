@@ -1,3 +1,6 @@
 
 [2026-11-18] Request: remove Connections and Users; pull supplier info from the contacts, email them the PO, bill the company address.
 - DONE: the Connections and Users cards no longer show in System. A purchase order that names no one else is billed to the company address (Bill to screen), both when saved and on older orders when the mail or PDF is made. The supplier's address already came from Contacts.
+
+[2026-11-18] Request: Article column in Inbox and Anomalies; remove the "ships to / incoterm / ship by" line from purchase orders.
+- DONE: Inbox and Anomalies show the article apart from the reason (also as "article" and "reason" in the data); the ships-to line is gone from each purchase order sheet.
