@@ -405,6 +405,10 @@ def save_purchase_order(db_path, data, image_sha256, image_path, user=None):
             bill = [(data.get("bill_company") or "").strip() or None,
                     (data.get("bill_contact") or "").strip() or None,
                     (data.get("bill_address") or "").strip() or None]
+            if not any(bill):                      # nobody else named: the company's own address
+                own = con.execute("SELECT company, contact, address FROM bill_to_default WHERE id = 1").fetchall()
+                if own and any(own[0]):
+                    bill = [value or None for value in own[0]]
             if any(bill):
                 con.execute("UPDATE purchase_orders SET bill_company = ?, bill_contact = ?, "
                             "bill_address = ? WHERE list_id = ?", bill + [list_id])

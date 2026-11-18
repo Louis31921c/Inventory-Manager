@@ -59,3 +59,16 @@ def test_no_dispatch_without_a_site_or_for_plutus(tmp_path):
                                           "lines": [{"article": "BOLT", "quantity": 1}]}, None, None, "u")
     assert outbound.auto_dispatch(path, plain) is None
     assert outbound.auto_dispatch(path, robot) is None
+
+
+def test_an_order_is_billed_to_the_company_unless_it_names_someone_else(tmp_path):
+    from inventory import outbox
+    path = _fresh(tmp_path)
+    db.write(path, "INSERT INTO bill_to_default (id, company, contact, address) VALUES (1, 'ACME', 'Anne', '1 rue X') "
+                   "RETURNING id")
+    plain = db.save_purchase_order(path, {"lines": [{"article": "BOLT", "quantity": 1}]}, None, None, "u")
+    other = db.save_purchase_order(path, {"bill_company": "ELSE", "bill_address": "2 rue Y",
+                                          "lines": [{"article": "BOLT", "quantity": 1}]}, None, None, "u")
+    assert outbox.bill_to(path, plain)["address"] == "1 rue X"
+    assert outbox.bill_to(path, other)["company"] == "ELSE"
+    assert outbox.bill_to_lines(outbox.bill_to(path, plain))[0] == "Facturation à : ACME"

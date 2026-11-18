@@ -6048,10 +6048,11 @@ async function refresh() {
 const SCREEN_MENUS = [
   { menu: "system-menu", drop: "system-drop", button: "menu-system",
     panel: "panel-settings", tab: "settings", key: "settings-card", title: "System",
-    // Nine entries nobody used. Their cards stay in the page so the settings behind them
+    // Eleven entries nobody used. Orders go by mail to the supplier's contact; accounts are not managed here. Their cards stay in the page so the settings behind them
     // still load, but no menu line reaches them.
     retired: ["pack-card", "site-stock-card", "stock-moves-card", "cycle-card", "wallet-card",
-              "policies-card", "charters-card", "calendar-card", "archive-card"],
+              "policies-card", "charters-card", "calendar-card", "archive-card",
+              "connections-card", "users-card"],
     // On the toolbar (Guardrails button) and not in the menu: it still has to open.
     noLine: ["guardrails-card"],
     skip: [] },

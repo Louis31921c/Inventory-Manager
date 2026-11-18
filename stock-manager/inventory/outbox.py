@@ -191,10 +191,20 @@ def bill_to(db_path, list_id):
     """Who the order is billed to, as written when it was saved, or None."""
     rows = db.read(db_path, "SELECT bill_company, bill_contact, bill_address FROM purchase_orders "
                             "WHERE list_id = ?", [list_id])
+    if rows and any(rows[0]):
+        company, contact, address = rows[0]
+        return {"company": company, "contact": contact, "address": address}
+    return company_bill_to(db_path)
+
+
+def company_bill_to(db_path):
+    """The company's own billing address (the Bill to screen), or None when it was never filled in.
+    An order that names nobody else is billed here."""
+    rows = db.read(db_path, "SELECT company, contact, address FROM bill_to_default WHERE id = 1")
     if not rows or not any(rows[0]):
         return None
     company, contact, address = rows[0]
-    return {"company": company, "contact": contact, "address": address}
+    return {"company": company or None, "contact": contact or None, "address": address or None}
 
 
 def bill_to_lines(billing):
