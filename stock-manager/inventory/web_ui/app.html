@@ -5651,7 +5651,7 @@ function drawWeekPlan() {
   const head = el("tr", {}, [el("th", { textContent: "Truck" }),
     ...plan.days.map((day) => el("th", { textContent: new Date(day + "T12:00:00")
       .toLocaleDateString(undefined, { weekday: "short", day: "numeric" }) })),
-    el("th", { textContent: "Week" })]);
+  ]);
   const rows = plan.trucks.map((truck) => {
     const name = el("button", { className: "mini", type: "button", textContent: truck.name,
       onclick: () => { weekOpen = { vehicle_id: truck.vehicle_id, day: null }; drawWeekPlan(); } });
@@ -5663,8 +5663,7 @@ function drawWeekPlan() {
         textContent: `${stops.length} stop${stops.length > 1 ? "s" : ""}`,
         onclick: () => { weekOpen = { vehicle_id: truck.vehicle_id, day }; drawWeekPlan(); } })]);
     });
-    return el("tr", {}, [el("td", {}, [name]), ...cells,
-      el("td", { textContent: truck.stops ? `${truck.stops} on ${truck.days_taken} day(s)` : "free all week" })]);
+    return el("tr", {}, [el("td", {}, [name]), ...cells]);
   });
   if (plan.no_truck.length) {
     rows.push(el("tr", {}, [el("td", { textContent: "no truck yet" }),
@@ -5674,7 +5673,7 @@ function drawWeekPlan() {
           textContent: `${here.length} stop${here.length > 1 ? "s" : ""}`,
           onclick: () => { weekOpen = { vehicle_id: null, day }; drawWeekPlan(); } })])
           : el("td", { className: "muted", textContent: "—" });
-      }), el("td", { textContent: `${plan.no_truck.length} to give a truck` })]));
+      })]));
   }
   table.replaceChildren(el("thead", {}, [head]), el("tbody", {}, rows));
   drawWeekRun();
