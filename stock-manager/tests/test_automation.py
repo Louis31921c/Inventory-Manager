@@ -81,3 +81,24 @@ def test_a_notice_about_an_article_splits_the_name_from_the_reason():
     assert watch.split_article("anomaly-price:NUT:ACME", "NUT: price rose 30% out of line") == (
         "NUT", "price rose 30% out of line")
     assert watch.split_article("bill:3", "ACME bill 3 is due") == (None, "ACME bill 3 is due")
+
+
+def test_the_week_plan_puts_each_dispatch_on_its_truck_and_day(tmp_path):
+    path = _fresh(tmp_path)
+    _stock_bolts(path)
+    one = db.save_purchase_order(path, {"site": "A", "lines": [{"article": "BOLT", "quantity": 1}]}, None, None, "u")
+    two = db.save_purchase_order(path, {"site": "B", "lines": [{"article": "BOLT", "quantity": 2}]}, None, None, "u")
+    three = db.save_purchase_order(path, {"site": "C", "lines": [{"article": "BOLT", "quantity": 3}]}, None, None, "u")
+    outbound.create_from_order(path, one, 1, "2026-11-24")
+    outbound.create_from_order(path, two, 1, "2026-11-24")
+    outbound.create_from_order(path, three, None, "2026-11-26")
+    plan = outbound.week_plan(path, "2026-W48")
+    first = plan["trucks"][0]
+    assert plan["monday"] == "2026-11-23" and plan["previous"] == "2026-W47" and plan["next"] == "2026-W49"
+    assert [s["site"] for s in first["runs"]["2026-11-24"]] == ["A", "B"]
+    assert first["stops"] == 2 and first["days_taken"] == 1
+    assert [s["site"] for s in plan["no_truck"]] == ["C"]
+    assert outbound.week_plan(path, "2026-W49")["trucks"][0]["stops"] == 0
+    import pytest
+    with pytest.raises(ValueError):
+        outbound.week_plan(path, "soon")

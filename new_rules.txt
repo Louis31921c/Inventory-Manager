@@ -4,3 +4,6 @@
 
 [2026-11-18] Request: Article column in Inbox and Anomalies; remove the "ships to / incoterm / ship by" line from purchase orders.
 - DONE: Inbox and Anomalies show the article apart from the reason (also as "article" and "reason" in the data); the ships-to line is gone from each purchase order sheet.
+
+[2026-11-18] Request: on Ship, plan the trucks run weekly: a table for a week (W48) of the trucks taken, click to open the run.
+- DONE: the Ship screen starts with a Weekly plan: each truck against Mon-Sun of the chosen week (prev/next, or type 2026-W48). A cell shows the stops that truck has that day; click it, or the truck name for the whole week, to open the run with site, order, state and what goes. Dispatches with no truck are listed apart. GET /api/truck-plan?week=2026-W48.

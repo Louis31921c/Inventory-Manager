@@ -1579,6 +1579,15 @@ def read_dispatches():
                 config.db_path, "SELECT vehicle_id, name FROM vehicles ORDER BY vehicle_id")]}
 
 
+@app.get("/api/truck-plan")
+def read_truck_plan(week: str | None = None):
+    """Each truck against each day of a week (like 2026-W48), with the stops of every run."""
+    try:
+        return outbound.week_plan(config.db_path, week)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
 @app.get("/api/dispatches/{dispatch_id}")
 def read_dispatch(dispatch_id: int):
     held = outbound.one(config.db_path, dispatch_id)

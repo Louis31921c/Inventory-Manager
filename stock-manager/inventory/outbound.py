@@ -171,3 +171,48 @@ def auto_dispatch(db_path, list_id, today=None):
                           "quantity) VALUES (?, ?, ?, ?, ?) RETURNING line_no",
                  [dispatch_id, number, article, designation, quantity])
     return one(db_path, dispatch_id)
+
+
+# ---- the week's truck plan ---------------------------------------------------
+
+def week_of(text=None, today=None):
+    """(label, monday) for "2026-W48", or for the week of `today` when nothing is asked."""
+    if text:
+        try:
+            year, week = str(text).upper().split("-W")
+            monday = date.fromisocalendar(int(year), int(week), 1)
+        except (ValueError, TypeError):
+            raise ValueError("A week is written like 2026-W48.") from None
+    else:
+        monday = (today or date.today()) - timedelta(days=(today or date.today()).weekday())
+    year, week, _day = monday.isocalendar()
+    return f"{year}-W{week:02d}", monday
+
+
+def week_plan(db_path, week=None, today=None):
+    """Every truck against every day of one week, with the runs behind each cell.
+
+    A run is the day's dispatches on one truck, in the order they were planned. Dispatches with no
+    truck yet come back apart, so a day is never short of a stop because nobody picked a van."""
+    label, monday = week_of(week, today)
+    days = [monday + timedelta(days=n) for n in range(7)]
+    stops = {}                                    # (vehicle_id, day) -> the stops of that run
+    loose = []
+    for dispatch_id, in db.read(db_path, "SELECT dispatch_id FROM dispatches WHERE planned_on BETWEEN ? AND ? "
+                                         "ORDER BY planned_on, dispatch_id", [days[0], days[-1]]):
+        held = one(db_path, dispatch_id)
+        if held["vehicle_id"] is None:
+            loose.append(held)
+        else:
+            stops.setdefault((held["vehicle_id"], held["planned_on"]), []).append(held)
+    trucks = []
+    for vehicle_id, name, shape, plate in db.read(db_path, "SELECT vehicle_id, name, shape, plate FROM vehicles "
+                                                           "ORDER BY vehicle_id"):
+        runs = {day.isoformat(): stops.get((vehicle_id, day.isoformat()), []) for day in days}
+        trucks.append({"vehicle_id": vehicle_id, "name": name, "shape": shape, "plate": plate,
+                       "runs": runs, "stops": sum(len(run) for run in runs.values()),
+                       "days_taken": sum(1 for run in runs.values() if run)})
+    return {"week": label, "monday": monday.isoformat(), "days": [day.isoformat() for day in days],
+            "previous": week_of(None, monday - timedelta(days=7))[0],
+            "next": week_of(None, monday + timedelta(days=7))[0],
+            "trucks": trucks, "no_truck": loose}

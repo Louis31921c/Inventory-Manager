@@ -491,6 +491,23 @@
 </section>
 
 <section class="panel" id="panel-route" role="tabpanel" hidden>
+  <div class="card" id="weekplan-card">
+    <h2>Weekly plan</h2>
+    <div class="row">
+      <button class="action ghost" type="button" id="wk-prev">&lt;</button>
+      <label class="field narrow"><span>week</span><input id="wk-week" autocomplete="off" placeholder="2026-W48"></label>
+      <button class="action ghost" type="button" id="wk-next">&gt;</button>
+      <button class="action ghost" type="button" id="wk-now">this week</button>
+      <span class="legend" id="wk-range"></span>
+    </div>
+    <div id="wk-note"></div>
+    <div class="scroll-x"><table id="table-weekplan"></table></div>
+    <div id="wk-run" hidden>
+      <p class="eyebrow" id="wk-run-title"></p>
+      <div class="scroll-x"><table id="table-wk-run"></table></div>
+    </div>
+  </div>
+
   <div class="card">
     <h2>Departure Hub</h2>
     <div class="row">
@@ -5608,7 +5625,89 @@ function renderStops() {
   ], stopRows, "No delivery address yet.");
 }
 
+// ---- the week's truck plan: each truck against each day, click a cell to open the run ----------
+
+let weekPlan = null;
+let weekOpen = null;                      // { vehicle_id, day } ; day null = the whole week of that truck
+
+async function loadWeekPlan(week) {
+  try {
+    weekPlan = await api("/api/truck-plan" + (week ? `?week=${encodeURIComponent(week)}` : ""));
+    $("wk-week").value = weekPlan.week;
+    drawWeekPlan();
+  } catch (e) {
+    notice($("wk-note"), "bad", e.message);
+  }
+}
+
+function weekRunStops(truck, day) {
+  return day ? truck.runs[day] : weekPlan.days.flatMap((one) => truck.runs[one]);
+}
+
+function drawWeekPlan() {
+  const plan = weekPlan;
+  $("wk-range").textContent = `${plan.days[0]} to ${plan.days[6]}`;
+  const table = $("table-weekplan");
+  const head = el("tr", {}, [el("th", { textContent: "Truck" }),
+    ...plan.days.map((day) => el("th", { textContent: new Date(day + "T12:00:00")
+      .toLocaleDateString(undefined, { weekday: "short", day: "numeric" }) })),
+    el("th", { textContent: "Week" })]);
+  const rows = plan.trucks.map((truck) => {
+    const name = el("button", { className: "mini", type: "button", textContent: truck.name,
+      onclick: () => { weekOpen = { vehicle_id: truck.vehicle_id, day: null }; drawWeekPlan(); } });
+    const cells = plan.days.map((day) => {
+      const stops = truck.runs[day];
+      if (!stops.length) return el("td", { className: "muted", textContent: "—" });
+      const taken = weekOpen && weekOpen.vehicle_id === truck.vehicle_id && weekOpen.day === day;
+      return el("td", {}, [el("button", { className: taken ? "action" : "action ghost", type: "button",
+        textContent: `${stops.length} stop${stops.length > 1 ? "s" : ""}`,
+        onclick: () => { weekOpen = { vehicle_id: truck.vehicle_id, day }; drawWeekPlan(); } })]);
+    });
+    return el("tr", {}, [el("td", {}, [name]), ...cells,
+      el("td", { textContent: truck.stops ? `${truck.stops} on ${truck.days_taken} day(s)` : "free all week" })]);
+  });
+  if (plan.no_truck.length) {
+    rows.push(el("tr", {}, [el("td", { textContent: "no truck yet" }),
+      ...plan.days.map((day) => {
+        const here = plan.no_truck.filter((stop) => stop.planned_on === day);
+        return here.length ? el("td", {}, [el("button", { className: "action ghost", type: "button",
+          textContent: `${here.length} stop${here.length > 1 ? "s" : ""}`,
+          onclick: () => { weekOpen = { vehicle_id: null, day }; drawWeekPlan(); } })])
+          : el("td", { className: "muted", textContent: "—" });
+      }), el("td", { textContent: `${plan.no_truck.length} to give a truck` })]));
+  }
+  table.replaceChildren(el("thead", {}, [head]), el("tbody", {}, rows));
+  drawWeekRun();
+}
+
+function drawWeekRun() {
+  const box = $("wk-run");
+  if (!weekOpen) { box.hidden = true; return; }
+  const truck = weekPlan.trucks.find((one) => one.vehicle_id === weekOpen.vehicle_id);
+  const stops = truck ? weekRunStops(truck, weekOpen.day)
+    : weekPlan.no_truck.filter((stop) => stop.planned_on === weekOpen.day);
+  box.hidden = false;
+  $("wk-run-title").textContent = `${truck ? truck.name : "No truck yet"} — `
+    + (weekOpen.day ? weekOpen.day : weekPlan.week) + `: ${stops.length} stop(s), in the order planned`;
+  renderTable($("table-wk-run"), [
+    { label: "#", numeric: true, cell: (stop) => String(stops.indexOf(stop) + 1) },
+    { label: "Day", cell: (stop) => document.createTextNode(stop.planned_on) },
+    { label: "Site", cell: (stop) => el("div", {}, [el("strong", { textContent: stop.site ?? "—" }),
+        el("div", { className: "desig", textContent: stop.work_item ?? "" })]) },
+    { label: "Order", numeric: true, cell: (stop) => document.createTextNode(`#${stop.list_id}`) },
+    { label: "State", cell: (stop) => document.createTextNode(stop.state) },
+    { label: "What goes", cell: (stop) => document.createTextNode(
+        stop.lines.map((line) => `${line.quantity} × ${line.article}`).join(", ")) },
+  ], stops, "Nothing on this run.");
+}
+
+$("wk-prev").addEventListener("click", () => { weekOpen = null; loadWeekPlan(weekPlan?.previous); });
+$("wk-next").addEventListener("click", () => { weekOpen = null; loadWeekPlan(weekPlan?.next); });
+$("wk-now").addEventListener("click", () => { weekOpen = null; loadWeekPlan(); });
+$("wk-week").addEventListener("change", () => { weekOpen = null; loadWeekPlan($("wk-week").value.trim()); });
+
 async function loadRoute() {
+  loadWeekPlan(weekPlan?.week);
   try {
     const data = await api("/api/route");
     stopRows = data.stops ?? [];
