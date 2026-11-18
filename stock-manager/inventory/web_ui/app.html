@@ -4253,10 +4253,6 @@ async function loadLeadTimes() {
   } catch {
     return;
   }
-  $("lead-summary").textContent =
-    "Learned from the ordered and delivered days on the delivery notes. 'Plan around' is the "
-    + "delay one delivery in five exceeds. An article with "
-    + `${data.min_samples}+ deliveries is planned with its own, anything else with the setting.`;
   renderTable($("table-leads"), [
     { label: "Supplier", cell: (row) => document.createTextNode(row.supplier) },
     { label: "Deliveries", numeric: true, cell: (row) => document.createTextNode(String(row.n)) },
