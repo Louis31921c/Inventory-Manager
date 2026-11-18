@@ -96,8 +96,7 @@ Your data lives in `~/.local/share/stock-manager/`, and your settings in
 
 ## Licence
 
-Proprietary: see [LICENSE](LICENSE). Copyright Louis31921c, all rights reserved. Not open
-source.
+MIT: see [LICENSE](LICENSE). Copyright Louis31921c. Free to use, copy, modify and share.
 
 What comes back from a photo is a draft. Models misread quantities, references and dates, which
 is why there is a checking step. This is not a system of record.

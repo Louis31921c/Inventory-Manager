@@ -5,7 +5,7 @@ description = "Read delivery notes and handwritten hardware lists from photos in
 readme = "README.md"
 requires-python = ">=3.11"
 license = { file = "LICENSE" }
-classifiers = ["License :: Other/Proprietary License", "Private :: Do Not Upload"]
+classifiers = ["License :: OSI Approved :: MIT License"]
 authors = [{ name = "@louis31921c" }]
 keywords = ["inventory", "duckdb", "terminal", "ocr", "deliveries"]
 dependencies = [
