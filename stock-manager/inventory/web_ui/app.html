@@ -3389,7 +3389,7 @@ function drawBufferChart(rows) {
   const ahead = Math.max(4, Number($("buffer-horizon").value) || 4);
   const sorted = [...history].sort((a, b) => a - b);
   const forecast = row.per_week, lower = percentile(sorted, 0.2), upper = percentile(sorted, 0.8);
-  const width = 760, height = 130, left = 40, right = 12, top = 8, bottom = 30;
+  const width = 1000, height = 115, left = 40, right = 12, top = 8, bottom = 28;
   const total = history.length + ahead;
   const peak = Math.max(...history, upper, forecast, 1) * 1.08;
   const x = (index) => left + (index / Math.max(1, total - 1)) * (width - left - right);
