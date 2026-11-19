@@ -1215,7 +1215,7 @@ label.field.narrow { max-width: 300px; }
 .gauge-pct { font-variant-numeric: tabular-nums; min-width: 42px; text-align: right; }
 
 /* The demand graph: history red, forecast green, the lower and upper band blue and purple. */
-svg.chart { display: block; height: auto; max-width: 560px; width: 100%; }
+svg.chart { display: block; height: auto; width: 70%; }
 .chart-grid { stroke: #e2e2e2; }
 .chart-label { fill: #666; font-size: 10px; }
 .chart-label.end { text-anchor: end; }
@@ -1233,3 +1233,4 @@ svg.chart { display: block; height: auto; max-width: 560px; width: 100%; }
 .chart-legend .key.lower { color: #1f3fd1; }
 .chart-legend .key.upper { color: #b23bd6; }
 td .pick { cursor: pointer; }
+#table-chain { width: 50%; }
