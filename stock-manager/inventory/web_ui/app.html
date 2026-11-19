@@ -3344,30 +3344,16 @@ function drawZoneDetail() {
   box.replaceChildren(...parts);
 }
 
-// How full each article's buffer is: red, yellow and green drawn to scale, a marker where the stock
-// stands, so the article closest to the red edge is seen without reading a number.
+// How full each article's buffer is: one bar, filled to its share, coloured by its zone.
 function bufferGauge(row) {
-  const top = row.top_of_green > 0 ? row.top_of_green : 1;
-  const wide = (part) => `${Math.max(0, Math.min(100, 100 * part / top))}%`;
-  const place = Math.max(0, Math.min(100, 100 * row.net_flow / top));
-  const gauge = el("div", { className: "gauge", title:
+  const share = Math.max(0, Math.min(100, row.buffer_share));
+  return el("div", { className: "gauge-cell", title:
     `red ${showNum(row.red)} · yellow ${showNum(row.yellow)} · green ${showNum(row.green)} · `
     + `top ${showNum(row.top_of_green)} · net flow ${showNum(row.net_flow)}` }, [
-    el("span", { className: "gauge-red", style: `width:${wide(row.red)}` }),
-    el("span", { className: "gauge-yellow", style: `width:${wide(row.yellow)}` }),
-    el("span", { className: "gauge-green", style: `width:${wide(row.green)}` }),
-    el("i", { className: "gauge-mark", style: `left:${place}%` }),
-  ]);
-  return el("div", { className: "gauge-cell" }, [gauge,
+    el("div", { className: "gauge" }, [
+      el("span", { className: `gauge-${row.zone === "red" ? "red" : row.zone === "yellow" ? "yellow" : "green"}`,
+                   style: `width:${share}%` })]),
     el("span", { className: "gauge-pct", textContent: `${showNum(row.buffer_share)}%` })]);
-}
-
-function riskBar(risk) {
-  return el("div", { className: "gauge-cell" }, [
-    el("div", { className: "gauge slim" }, [
-      el("span", { className: risk >= 50 ? "gauge-red" : risk >= 25 ? "gauge-yellow" : "gauge-green",
-                   style: `width:${Math.max(0, Math.min(100, risk))}%` })]),
-    el("span", { className: "gauge-pct", textContent: `${showNum(risk)}%` })]);
 }
 
 function bufferMin() {
@@ -3403,7 +3389,7 @@ function drawBufferChart(rows) {
   const ahead = Math.max(4, Number($("buffer-horizon").value) || 4);
   const sorted = [...history].sort((a, b) => a - b);
   const forecast = row.per_week, lower = percentile(sorted, 0.2), upper = percentile(sorted, 0.8);
-  const width = 760, height = 230, left = 46, right = 12, top = 12, bottom = 44;
+  const width = 760, height = 130, left = 40, right = 12, top = 8, bottom = 30;
   const total = history.length + ahead;
   const peak = Math.max(...history, upper, forecast, 1) * 1.08;
   const x = (index) => left + (index / Math.max(1, total - 1)) * (width - left - right);
@@ -3416,15 +3402,15 @@ function drawBufferChart(rows) {
   };
 
   const parts = [];
-  for (let n = 0; n <= 4; n++) {
-    const value = (peak / 4) * n;
+  for (let n = 0; n <= 2; n++) {
+    const value = (peak / 2) * n;
     parts.push(svg("line", { x1: left, x2: width - right, y1: y(value), y2: y(value), class: "chart-grid" }));
     parts.push(svg("text", { x: left - 6, y: y(value) + 4, class: "chart-label end" }, [showNum(Math.round(value))]));
   }
-  const step = Math.max(1, Math.ceil(total / 10));
+  const step = Math.max(1, Math.ceil(total / 8));
   for (let i = 0; i < total; i += step) {
-    parts.push(svg("text", { x: x(i), y: height - bottom + 16, class: "chart-label end",
-                             transform: `rotate(-35 ${x(i)} ${height - bottom + 16})` }, [dayOf(i)]));
+    parts.push(svg("text", { x: x(i), y: height - bottom + 14, class: "chart-label end",
+                             transform: `rotate(-20 ${x(i)} ${height - bottom + 14})` }, [dayOf(i)]));
   }
   parts.push(svg("line", { x1: x(history.length - 0.5), x2: x(history.length - 0.5), y1: top, y2: height - bottom, class: "chart-now" }));
   const flat = (value) => Array(ahead).fill(value);
@@ -3468,9 +3454,6 @@ function drawBuffers() {
       cell: (row) => {
         const box = el("span", { className: "pick", onclick: () => { chartArticle = row.article; drawBufferChart(rows); } },
                        [el("strong", { textContent: row.article })]);
-        const under = [row.supplier, `${row.lead_class} lead ${showNum(row.lead_days)} d`,
-                       row.variability].filter(Boolean).join(" · ");
-        box.append(el("div", { className: "desig muted", textContent: under }));
         return box;
       },
     },
@@ -3479,7 +3462,7 @@ function drawBuffers() {
     { label: "Buffer", cell: (row) => bufferGauge(row) },
     { label: "Zone", cell: (row) => zonePill(row.zone) },
     { label: "To order", numeric: true, cell: (row) => (row.to_order ? showNum(row.to_order) : "—") },
-    { label: "Spike risk", cell: (row) => riskBar(row.spike_risk) },
+    { label: "Spike risk", numeric: true, cell: (row) => `${showNum(row.spike_risk)}%` },
   ], rows, bufferAll ? "Nothing stored yet." : `No article under ${limit}% of its buffer.`);
 
   drawBufferChart(rows);

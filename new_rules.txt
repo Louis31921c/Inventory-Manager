@@ -19,3 +19,6 @@
 
 [2026-11-19] Request: safety stock watch more like a forecast graph (history red, forecast green, lower blue, upper purple).
 - DONE: above the table, a graph of the chosen article: weekly use (red) up to now, then the forecast (green, the weekly average in the table) with a lower band (blue, the quieter 1 week in 5) and an upper band (purple, the busier 1 week in 5) over the horizon weeks. The first article is drawn; click any article name to draw it.
+
+[2026-11-19] Request: graph too big, buffers too detailed, no gauge in spike risk.
+- DONE: the graph is about a third of its height and capped in width; Buffer is one thin bar in its zone colour with the %; the article shows its name only; Spike risk is plain text.
