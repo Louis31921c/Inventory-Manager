@@ -669,8 +669,12 @@
       </label>
     </div>
     <div class="row tight">
-      <button class="mini" id="buffer-risky" aria-pressed="true">redzone</button>
+      <button class="mini" id="buffer-risky" aria-pressed="true">low buffer</button>
       <button class="mini" id="buffer-all" aria-pressed="false">all articles</button>
+      <span class="legend">buffer under</span>
+      <span class="row tight" id="buffer-chips"></span>
+      <label class="field" style="flex: 0 0 70px"><span>min %</span>
+        <input id="buffer-min" type="number" min="1" max="100" step="1" value="20"></label>
       <span class="grow"></span>
       <span class="muted" id="buffer-counts"></span>
     </div>
@@ -3339,11 +3343,53 @@ function drawZoneDetail() {
   box.replaceChildren(...parts);
 }
 
+// How full each article's buffer is: red, yellow and green drawn to scale, a marker where the stock
+// stands, so the article closest to the red edge is seen without reading a number.
+function bufferGauge(row) {
+  const top = row.top_of_green > 0 ? row.top_of_green : 1;
+  const wide = (part) => `${Math.max(0, Math.min(100, 100 * part / top))}%`;
+  const place = Math.max(0, Math.min(100, 100 * row.net_flow / top));
+  const gauge = el("div", { className: "gauge", title:
+    `red ${showNum(row.red)} · yellow ${showNum(row.yellow)} · green ${showNum(row.green)} · `
+    + `top ${showNum(row.top_of_green)} · net flow ${showNum(row.net_flow)}` }, [
+    el("span", { className: "gauge-red", style: `width:${wide(row.red)}` }),
+    el("span", { className: "gauge-yellow", style: `width:${wide(row.yellow)}` }),
+    el("span", { className: "gauge-green", style: `width:${wide(row.green)}` }),
+    el("i", { className: "gauge-mark", style: `left:${place}%` }),
+  ]);
+  return el("div", { className: "gauge-cell" }, [gauge,
+    el("span", { className: "gauge-pct", textContent: `${showNum(row.buffer_share)}%` })]);
+}
+
+function riskBar(risk) {
+  return el("div", { className: "gauge-cell" }, [
+    el("div", { className: "gauge slim" }, [
+      el("span", { className: risk >= 50 ? "gauge-red" : risk >= 25 ? "gauge-yellow" : "gauge-green",
+                   style: `width:${Math.max(0, Math.min(100, risk))}%` })]),
+    el("span", { className: "gauge-pct", textContent: `${showNum(risk)}%` })]);
+}
+
+function bufferMin() {
+  const wanted = Number($("buffer-min").value);
+  return wanted > 0 ? wanted : 20;
+}
+
+function setBufferMin(value) {
+  $("buffer-min").value = value;
+  try { localStorage.setItem("buffer-min", String(value)); } catch {}
+  bufferAll = false;
+  drawBuffers();
+}
+
 function drawBuffers() {
   if (!buffers) return;
+  const limit = bufferMin();
   const rows = bufferAll
     ? buffers.articles
-    : buffers.articles.filter((row) => row.zone === "red" || row.zone === "yellow");
+    : buffers.articles.filter((row) => row.zone === "red" || row.buffer_share < limit);
+  $("buffer-chips").replaceChildren(...[10, 15, 20, 25, 30, 40].map((value) =>
+    el("button", { className: "mini", type: "button", textContent: `${value}%`,
+                   "aria-pressed": String(value === limit), onclick: () => setBufferMin(value) })));
 
   renderTable($("table-buffers"), [
     {
@@ -3357,17 +3403,12 @@ function drawBuffers() {
       },
     },
     { label: "weekly avg cons", numeric: true, cell: (row) => showNum(row.per_week) },
-    { label: "On hand", numeric: true, cell: (row) => countCell(row) },
-    { label: "Red", numeric: true, cell: (row) => showNum(row.red) },
-    { label: "Yellow", numeric: true, cell: (row) => showNum(row.yellow) },
-    { label: "Green", numeric: true, cell: (row) => showNum(row.green) },
-    { label: "Top", numeric: true, cell: (row) => showNum(row.top_of_green) },
-    { label: "Net flow", numeric: true, cell: (row) => showNum(row.net_flow) },
-    { label: "Buffer", numeric: true, cell: (row) => `${showNum(row.buffer_share)}%` },
+    { label: "In stock", numeric: true, cell: (row) => countCell(row) },
+    { label: "Buffer", cell: (row) => bufferGauge(row) },
     { label: "Zone", cell: (row) => zonePill(row.zone) },
     { label: "To order", numeric: true, cell: (row) => (row.to_order ? showNum(row.to_order) : "—") },
-    { label: "Spike risk", numeric: true, cell: (row) => `${showNum(row.spike_risk)}%` },
-  ], rows, bufferAll ? "Nothing stored yet." : "No article in the red or the yellow.");
+    { label: "Spike risk", cell: (row) => riskBar(row.spike_risk) },
+  ], rows, bufferAll ? "Nothing stored yet." : `No article under ${limit}% of its buffer.`);
 
   const counts = buffers.counts;
   $("buffer-counts").textContent =
@@ -3411,6 +3452,8 @@ async function renderBuffers() {
   drawBuffers();
 }
 
+try { $("buffer-min").value = localStorage.getItem("buffer-min") || 20; } catch {}
+$("buffer-min").addEventListener("change", () => setBufferMin(bufferMin()));
 $("buffer-apply").addEventListener("click", renderBuffers);
 $("buffer-all").addEventListener("click", () => { bufferAll = true; drawBuffers(); });
 $("buffer-risky").addEventListener("click", () => { bufferAll = false; drawBuffers(); });

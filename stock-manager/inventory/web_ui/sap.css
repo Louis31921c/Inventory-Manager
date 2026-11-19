@@ -1201,3 +1201,15 @@ label.field.narrow { max-width: 300px; }
   border: 4px solid rgba(0, 70, 140, .25); border-top-color: #0a5aa8; border-radius: 50%;
   animation: spin .8s linear infinite; z-index: 9999; pointer-events: none; }
 .loading-ring[hidden] { display: none; }
+
+/* The safety stock watch: a buffer drawn to scale, red then yellow then green, with a marker for the stock. */
+.gauge-cell { align-items: center; display: flex; gap: 6px; min-width: 130px; }
+.gauge { background: #e8e8e8; border: 1px solid #b9b9b9; display: flex; flex: 1; height: 12px; position: relative; }
+.gauge.slim { height: 8px; min-width: 40px; }
+.gauge-red { background: var(--red); }
+.gauge-yellow { background: #e0a800; }
+.gauge-green { background: var(--green); }
+.gauge.slim span { display: block; height: 100%; }
+.gauge:not(.slim) span { display: block; height: 100%; opacity: .85; }
+.gauge-mark { background: #000; bottom: -3px; position: absolute; top: -3px; width: 2px; }
+.gauge-pct { font-variant-numeric: tabular-nums; min-width: 42px; text-align: right; }

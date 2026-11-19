@@ -13,3 +13,6 @@
 
 [2026-11-18] Request: the designed logo in the task bar when the app is open.
 - DONE: the app now sets its program id (stock-manager), a default window icon, and writes ~/.local/share/applications/stock-manager.desktop with the logo at each start, which is what KDE/Wayland task bars read.
+
+[2026-11-19] Request: safety stock watch more visual, with a variable threshold (min 15%, 20%...), only the columns article, weekly avg cons, in stock, buffer, zone, to order, spike risk.
+- DONE: the table shows those seven columns only; Buffer is a bar (red, yellow, green to scale, a marker for the stock) with its %, Spike risk a small bar. A threshold (chips 10-40% or any number, remembered) lists the articles whose buffer is under it, plus every red one; "all articles" shows the rest. The exports are unchanged.
