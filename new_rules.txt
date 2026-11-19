@@ -10,3 +10,6 @@
 
 [2026-11-18] Request: make it a MIT licence.
 - DONE: LICENSE (both copies and the one the Help screen shows) is now the MIT text, copyright 2026 Louis31921c; README, package classifier and the Help title say MIT.
+
+[2026-11-18] Request: the designed logo in the task bar when the app is open.
+- DONE: the app now sets its program id (stock-manager), a default window icon, and writes ~/.local/share/applications/stock-manager.desktop with the logo at each start, which is what KDE/Wayland task bars read.

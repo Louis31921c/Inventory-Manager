@@ -25,6 +25,28 @@ def dress(window):
         window.set_icon_name("utilities-terminal")
 
 
+APP_ID = "stock-manager"           # what the task bar matches to the launcher file below
+
+
+def install_launcher():
+    """Write the menu entry the task bar looks the window's icon up in.
+
+    A window only gets its icon in the task bar of a modern desktop (KDE, GNOME, Wayland) through a
+    .desktop file whose name matches the program's id. The window's own icon is not enough there.
+    Rewritten each start so the paths stay right if the folder moves."""
+    folder = Path.home() / ".local" / "share" / "applications"
+    text = (f"[Desktop Entry]\nType=Application\nName={TITLE}\nIcon={ICON}\n"
+            f"Exec={sys.executable} -m inventory.desktop\nPath={ICON.parents[2]}\n"
+            f"Terminal=false\nCategories=Office;\nStartupWMClass={APP_ID}\n")
+    target = folder / f"{APP_ID}.desktop"
+    try:
+        if not target.exists() or target.read_text() != text:
+            folder.mkdir(parents=True, exist_ok=True)
+            target.write_text(text)
+    except OSError:
+        pass                                           # a read-only home: the window icon still works
+
+
 def free_port():
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
@@ -119,6 +141,15 @@ def open_window(url, stop):
     except (ImportError, ValueError):
         return False
 
+    from gi.repository import GLib
+
+    GLib.set_prgname(APP_ID)
+    GLib.set_application_name(TITLE)
+    install_launcher()
+    try:
+        Gtk.Window.set_default_icon_from_file(str(ICON))     # every window of the app, the extra ones too
+    except Exception:
+        pass
     window = Gtk.Window(title=TITLE)
     window.set_default_size(1180, 820)
     dress(window)
