@@ -668,16 +668,6 @@
         <a class="mini" id="buffer-sql" href="/export/safety-stock.sql">export sql</a>
       </label>
     </div>
-    <div class="row tight">
-      <button class="mini" id="buffer-risky" aria-pressed="true">low buffer</button>
-      <button class="mini" id="buffer-all" aria-pressed="false">all articles</button>
-      <span class="legend">buffer under</span>
-      <span class="row tight" id="buffer-chips"></span>
-      <label class="field" style="flex: 0 0 70px"><span>min %</span>
-        <input id="buffer-min" type="number" min="1" max="100" step="1" value="20"></label>
-      <span class="grow"></span>
-      <span class="muted" id="buffer-counts"></span>
-    </div>
     <div id="buffer-chart"></div>
     <div class="scroll-x short-box"><table id="table-buffers"></table></div>
     <div class="scroll-x"><table id="table-chain"></table></div>
@@ -698,8 +688,6 @@
 
   <div class="card" id="anomalies-card">
     <h2>Anomalies</h2>
-    <p class="muted">What is far from its own history: an article's use, a supplier's lead time, a price,
-      a bill entered twice. The costliest first.</p>
     <div class="row">
       <button class="action ghost" id="anomalies-refresh" type="button">look again now</button>
     </div>
