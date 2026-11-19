@@ -1213,3 +1213,23 @@ label.field.narrow { max-width: 300px; }
 .gauge:not(.slim) span { display: block; height: 100%; opacity: .85; }
 .gauge-mark { background: #000; bottom: -3px; position: absolute; top: -3px; width: 2px; }
 .gauge-pct { font-variant-numeric: tabular-nums; min-width: 42px; text-align: right; }
+
+/* The demand graph: history red, forecast green, the lower and upper band blue and purple. */
+svg.chart { display: block; height: auto; max-width: 100%; width: 100%; }
+.chart-grid { stroke: #e2e2e2; }
+.chart-label { fill: #666; font-size: 10px; }
+.chart-label.end { text-anchor: end; }
+.chart-now { stroke: #999; stroke-dasharray: 4 3; }
+.chart-line { fill: none; stroke-width: 2; }
+.chart-line.past, .chart-dot.past { stroke: #d12027; }
+.chart-line.forecast, .chart-dot.forecast { stroke: #1b8a3a; }
+.chart-line.lower, .chart-dot.lower { stroke: #1f3fd1; }
+.chart-line.upper, .chart-dot.upper { stroke: #b23bd6; }
+.chart-dot { fill: #fff; stroke-width: 2; }
+.chart-legend { align-items: center; display: flex; flex-wrap: wrap; gap: 14px; padding: 2px 4px 8px; }
+.chart-legend .key::before { content: "\25CF "; }
+.chart-legend .key.past { color: #d12027; }
+.chart-legend .key.forecast { color: #1b8a3a; }
+.chart-legend .key.lower { color: #1f3fd1; }
+.chart-legend .key.upper { color: #b23bd6; }
+td .pick { cursor: pointer; }

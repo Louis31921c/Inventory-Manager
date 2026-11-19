@@ -678,6 +678,7 @@
       <span class="grow"></span>
       <span class="muted" id="buffer-counts"></span>
     </div>
+    <div id="buffer-chart"></div>
     <div class="scroll-x short-box"><table id="table-buffers"></table></div>
     <div class="scroll-x"><table id="table-chain"></table></div>
     <div id="buffer-note"></div>
@@ -3381,6 +3382,76 @@ function setBufferMin(value) {
   drawBuffers();
 }
 
+// One article's weekly use as a line (red), then what is expected (green) with a lower and an upper
+// band, so the spread around the forecast is seen at a glance. The forecast is the weekly average the
+// table shows; the bands are the weeks that were quieter than 1 in 5 and busier than 4 in 5.
+let chartArticle = null;
+
+function percentile(sorted, share) {
+  if (!sorted.length) return 0;
+  const at = (sorted.length - 1) * share;
+  const low = Math.floor(at), high = Math.ceil(at);
+  return sorted[low] + (sorted[high] - sorted[low]) * (at - low);
+}
+
+function drawBufferChart(rows) {
+  const box = $("buffer-chart");
+  const row = rows.find((one) => one.article === chartArticle) ?? rows[0];
+  if (!row || !(row.weeks ?? []).length) { box.replaceChildren(); return; }
+  chartArticle = row.article;
+  const history = row.weeks;
+  const ahead = Math.max(4, Number($("buffer-horizon").value) || 4);
+  const sorted = [...history].sort((a, b) => a - b);
+  const forecast = row.per_week, lower = percentile(sorted, 0.2), upper = percentile(sorted, 0.8);
+  const width = 760, height = 230, left = 46, right = 12, top = 12, bottom = 44;
+  const total = history.length + ahead;
+  const peak = Math.max(...history, upper, forecast, 1) * 1.08;
+  const x = (index) => left + (index / Math.max(1, total - 1)) * (width - left - right);
+  const y = (value) => top + (1 - value / peak) * (height - top - bottom);
+  const line = (values, start) => values.map((value, i) => `${i ? "L" : "M"}${x(start + i).toFixed(1)},${y(value).toFixed(1)}`).join(" ");
+  const last = buffers?.window?.last ? new Date(buffers.window.last + "T12:00:00") : new Date();
+  const dayOf = (index) => {
+    const day = new Date(last); day.setDate(day.getDate() + (index - (history.length - 1)) * 7);
+    return day.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  };
+
+  const parts = [];
+  for (let n = 0; n <= 4; n++) {
+    const value = (peak / 4) * n;
+    parts.push(svg("line", { x1: left, x2: width - right, y1: y(value), y2: y(value), class: "chart-grid" }));
+    parts.push(svg("text", { x: left - 6, y: y(value) + 4, class: "chart-label end" }, [showNum(Math.round(value))]));
+  }
+  const step = Math.max(1, Math.ceil(total / 10));
+  for (let i = 0; i < total; i += step) {
+    parts.push(svg("text", { x: x(i), y: height - bottom + 16, class: "chart-label end",
+                             transform: `rotate(-35 ${x(i)} ${height - bottom + 16})` }, [dayOf(i)]));
+  }
+  parts.push(svg("line", { x1: x(history.length - 0.5), x2: x(history.length - 0.5), y1: top, y2: height - bottom, class: "chart-now" }));
+  const flat = (value) => Array(ahead).fill(value);
+  const joined = (values) => [history[history.length - 1], ...values];
+  const from = history.length - 1;
+  parts.push(svg("path", { d: line(history, 0), class: "chart-line past" }));
+  parts.push(svg("path", { d: line(joined(flat(upper)), from), class: "chart-line upper" }));
+  parts.push(svg("path", { d: line(joined(flat(forecast)), from), class: "chart-line forecast" }));
+  parts.push(svg("path", { d: line(joined(flat(lower)), from), class: "chart-line lower" }));
+  history.forEach((value, i) => parts.push(tip(svg("circle", { cx: x(i), cy: y(value), r: 2.5, class: "chart-dot past" }),
+    `${dayOf(i)}: ${showNum(value)}`)));
+  for (const [name, value] of [["upper", upper], ["forecast", forecast], ["lower", lower]]) {
+    parts.push(tip(svg("circle", { cx: x(total - 1), cy: y(value), r: 3, class: `chart-dot ${name}` }),
+      `${name}: ${showNum(value)} a week`));
+  }
+  const legend = el("div", { className: "chart-legend" }, [
+    el("strong", { textContent: row.article }),
+    el("span", { className: "key past", textContent: "weekly use" }),
+    el("span", { className: "key forecast", textContent: `forecast ${showNum(forecast)}` }),
+    el("span", { className: "key lower", textContent: `lower ${showNum(lower)}` }),
+    el("span", { className: "key upper", textContent: `upper ${showNum(upper)}` }),
+    el("span", { className: "muted", textContent: "click an article below to draw it" }),
+  ]);
+  box.replaceChildren(svg("svg", { viewBox: `0 0 ${width} ${height}`, class: "chart", role: "img",
+                                   "aria-label": `Weekly use and forecast of ${row.article}` }, parts), legend);
+}
+
 function drawBuffers() {
   if (!buffers) return;
   const limit = bufferMin();
@@ -3395,7 +3466,8 @@ function drawBuffers() {
     {
       label: "Article",
       cell: (row) => {
-        const box = el("span", {}, [el("strong", { textContent: row.article })]);
+        const box = el("span", { className: "pick", onclick: () => { chartArticle = row.article; drawBufferChart(rows); } },
+                       [el("strong", { textContent: row.article })]);
         const under = [row.supplier, `${row.lead_class} lead ${showNum(row.lead_days)} d`,
                        row.variability].filter(Boolean).join(" · ");
         box.append(el("div", { className: "desig muted", textContent: under }));
@@ -3410,6 +3482,7 @@ function drawBuffers() {
     { label: "Spike risk", cell: (row) => riskBar(row.spike_risk) },
   ], rows, bufferAll ? "Nothing stored yet." : `No article under ${limit}% of its buffer.`);
 
+  drawBufferChart(rows);
   const counts = buffers.counts;
   $("buffer-counts").textContent =
     `${counts.articles} article(s) · ${counts.red} red · ${counts.yellow} yellow · `
