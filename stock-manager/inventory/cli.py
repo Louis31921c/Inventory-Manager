@@ -9,7 +9,7 @@ from pathlib import Path
 
 from dataclasses import replace
 
-from . import (account, alerts, archive, audit, backup, catalog, db, llm, photos, simulation, sync,
+from . import (account, alerts, archive, audit, backup, catalog, db, llm, photos, sync,
                vocabulary)
 from .config import load_config, settings_file
 from .tui import read_image
@@ -34,7 +34,7 @@ def ready(config, chosen_user=None):
     stored = account.read_account()
     if stored and not chosen_user:
         config = replace(config, user=stored["user"])
-    simulation.init(config.db_path)
+    db.init(config.db_path)
     config.images_dir.mkdir(parents=True, exist_ok=True)
     return config
 
@@ -274,15 +274,6 @@ def cmd_archive(config, args):
     return 0
 
 
-def cmd_sample(config, args):
-    done = simulation.top_up(config.db_path)
-    if not done:
-        print("already topped up")
-    for what, count in done.items():
-        print(f"{what}: {count} made up")
-    return 0
-
-
 def cmd_tui(config, args):
     from . import tui
 
@@ -372,9 +363,6 @@ def build_parser():
                       help="only photos older than this many days (default: all)")
     pack.set_defaults(func=cmd_archive)
 
-    sample = sub.add_parser("sample", help="add made-up quotes, part deliveries, bills and "
-                                           "Blockchain baskets to this database")
-    sample.set_defaults(func=cmd_sample)
     return parser
 
 

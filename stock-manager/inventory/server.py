@@ -31,7 +31,7 @@ from . import (account, agents, anomalies, alerts, bankdrop, channels, counting,
                contacts, db, ddmrp, discord_bot,
                forecast, gate, intake, leadtimes, llm,
                mail_oauth, mailbox, matching, models_info, outbound, outbox, pg, photos, pricing, prices, quotes, reorder, routing, sheets,
-               shelf, shortcuts, simulation, slack_bot, stock, stockctl, units, verify, vocabulary, watch,
+               shelf, shortcuts, slack_bot, stock, stockctl, units, verify, vocabulary, watch,
                workdays)
 from . import access, states, vault
 from .config import config_dir, load_config, set_setting
@@ -96,7 +96,7 @@ async def _warm_reads():
 @app.on_event("startup")
 async def startup():
     asyncio.create_task(_warm_reads())
-    simulation.init(config.db_path)
+    db.init(config.db_path)
     db.keep_open(config.db_path)
     config.images_dir.mkdir(parents=True, exist_ok=True)
     for path in vault.harden(config_dir(), config.data_dir):
@@ -3474,7 +3474,7 @@ def serve(host="127.0.0.1", port=8800, on_stop=None):
 
     logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s: %(message)s",
                         level=logging.WARNING)
-    simulation.init(config.db_path)
+    db.init(config.db_path)
     server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="warning"))
     stopper = on_stop or (lambda: setattr(server, "should_exit", True))
     server.run()

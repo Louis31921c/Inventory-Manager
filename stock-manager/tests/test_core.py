@@ -64,14 +64,11 @@ def test_problems():
 
 
 @pytest.fixture(autouse=True)
-def no_sample_year(monkeypatch):
-    """A new database is filled with made-up paperwork. The suite wants to start empty.
-
-    The settings file of whoever runs the suite is read into the environment when the
+def settings_of_their_own(monkeypatch):
+    """The settings file of whoever runs the suite is read into the environment when the
     server is imported, so the mailbox it names is cleared: a test about a mailbox that
     is not set up must not meet the real one.
     """
-    monkeypatch.setenv("SAMPLE_DATA", "0")
     # A desktop that skips the password screen must not switch the lock off in the tests.
     monkeypatch.setenv("STOCK_NO_PASSWORD", "0")
     for name in ("MAIL_PROVIDER", "IMAP_HOST", "IMAP_USER", "IMAP_PASSWORD", "IMAP_PORT",
@@ -3612,58 +3609,6 @@ def test_a_click_on_a_wedge_opens_its_history_in_a_window_of_its_own():
     assert 'class: "step", role: "button"' in page
 
 
-# ---- a new database is never left blank -------------------------------------
-
-def test_a_new_database_is_filled_with_a_year_that_ends_today(tmp_path, monkeypatch):
-    from inventory import gate, simulation
-
-    monkeypatch.setenv("SAMPLE_DATA", "1")
-    monkeypatch.setattr(simulation, "SEED_DAYS", 20)
-    path = tmp_path / "inventory.duckdb"
-    simulation.init(path)
-
-    assert db.read(path, "SELECT count(*) FROM inventory_lines")[0][0] > 0
-    assert db.read(path, "SELECT count(*) FROM purchase_orders")[0][0] > 0
-    assert db.read(path, "SELECT count(*) FROM contacts")[0][0] > 0
-    last = db.read(path, "SELECT max(delivery_date) FROM inventory_lines")[0][0]
-    assert date.today() - last < timedelta(days=5)
-    # The blockchain screen has a round with something on it, and its seal holds.
-    assert db.read(path, "SELECT count(*) FROM gate_requests")[0][0] > 0
-    assert gate.verify_chain(path)[0] is True
-    # It says it was made up, so it is not taken for the firm's own paperwork.
-    assert any(event["action"] == "sample.seed" for event in audit.events(path, limit=500))
-
-
-def test_a_database_that_already_exists_is_never_filled_or_touched(tmp_path, monkeypatch):
-    from inventory import simulation
-
-    path = tmp_path / "inventory.duckdb"
-    db.init(path)
-    db.save_note(path, make_note(), "sha-own", "", "ALEX")
-
-    monkeypatch.setenv("SAMPLE_DATA", "1")
-    monkeypatch.setattr(simulation, "SEED_DAYS", 20)
-    simulation.init(path)
-
-    # Only the firm's own note: nothing made up was added to a database somebody has.
-    assert db.read(path, "SELECT count(*) FROM notes")[0][0] == 1
-    assert db.read(path, "SELECT count(*) FROM gate_requests")[0][0] == 0
-
-
-def test_the_sample_year_can_be_switched_off_for_an_empty_start(tmp_path, monkeypatch):
-    from inventory import simulation
-
-    path = tmp_path / "inventory.duckdb"
-    for word in ("0", "false", "no", "off"):
-        monkeypatch.setenv("SAMPLE_DATA", word)
-        assert simulation.enabled() is False
-    monkeypatch.setenv("SAMPLE_DATA", "0")
-    simulation.init(path)
-    assert db.read(path, "SELECT count(*) FROM inventory_lines")[0][0] == 0
-    monkeypatch.delenv("SAMPLE_DATA")
-    assert simulation.enabled() is True      # on unless it is said no
-
-
 def test_a_write_is_never_refused_because_reads_are_going_on_around_it(tmp_path):
     """The screens fire a dozen reads at once, and the contact book fills itself in the
     middle of them. DuckDB refuses a read-write open while a read-only one is live in the
@@ -3772,20 +3717,6 @@ def test_every_card_of_the_orders_screen_sits_on_the_screen_and_not_inside_anoth
     walker.feed(server_module.PAGE.read_text())
     for card in ("order-scan", "list-review", "contacts-card", "stored-po"):
         assert walker.parents[card] == "panel-orders", f"{card} is inside {walker.parents[card]}"
-
-
-def test_topping_up_adds_quotes_part_deliveries_bills_and_the_round(db_path):
-    from inventory import simulation
-
-    done = simulation.top_up(db_path)
-    assert done["quotes"] == 5
-    assert db.read(db_path, "SELECT count(*) FROM quotes")[0][0] == 5
-    assert db.read(db_path, "SELECT count(*) FROM notes")[0][0] == done["partly delivered"]
-    assert db.read(db_path, "SELECT count(*) FROM bills")[0][0] == done["bills"] > 0
-    assert db.read(db_path, "SELECT count(*) FROM gate_requests")[0][0] == done["blockchain"]
-    # A second time does nothing, so the same notes are not made twice.
-    assert simulation.top_up(db_path) == {}
-    assert db.read(db_path, "SELECT count(*) FROM notes")[0][0] == done["partly delivered"]
 
 
 def _ticked_list(db_path, states):
@@ -4620,7 +4551,7 @@ def test_contacts_carry_the_lead_time_learned_for_their_supplier(db_path):
 def test_corrections_refusals_stockouts_and_short_counts_teach_the_planner(db_path):
     from inventory import feedback, forecast, gate, stockctl
 
-    today = date(2026, 11, 3)
+    today = date.today()                                 # events are stamped with the real clock
     # An article used steadily, so the planner has something to size.
     for number in range(1, 7):
         day = date(2026, 9, 1) + timedelta(days=number * 7)

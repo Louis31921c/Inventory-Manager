@@ -25,3 +25,6 @@
 
 [2026-12-12] Request: a fresh download on another PC crashes or shows the wrong landing page.
 - DONE: an installed copy was missing the inventory.broker code and the httpx library; both are now declared. A fresh clone installed this way starts and shows the landing page on Linux.
+
+[2026-12-12] Request: on the repo, remove the made-up sample data, and the freight broker with it.
+- DONE: the sample generator, the freight broker (code, BROKER.md, hermes rules, tests) and the "stock sample" command are gone; a new database starts empty. Also removed the leftover script of the safety stock threshold row, and made a feedback test follow the real date.

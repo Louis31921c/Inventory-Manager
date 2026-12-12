@@ -50,7 +50,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["inventory", "inventory.broker"]
+packages = ["inventory"]
 
 [tool.setuptools.package-data]
 inventory = ["rules.md", "prompts/*.md", "web_ui/*.html", "web_ui/*.css", "web_ui/*.txt",

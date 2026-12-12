@@ -3224,7 +3224,7 @@ function renderMovements() {
 }
 
 let buffers = null;
-let bufferAll = false;
+const BUFFER_UNDER = 20;          // the watch lists every red article and any under this % of its buffer
 
 function bufferRules() {
   return {
@@ -3345,97 +3345,9 @@ function bufferGauge(row) {
     el("span", { className: "gauge-pct", textContent: `${showNum(row.buffer_share)}%` })]);
 }
 
-function bufferMin() {
-  const wanted = Number($("buffer-min").value);
-  return wanted > 0 ? wanted : 20;
-}
-
-function setBufferMin(value) {
-  $("buffer-min").value = value;
-  try { localStorage.setItem("buffer-min", String(value)); } catch {}
-  bufferAll = false;
-  drawBuffers();
-}
-
-// One article's weekly use as a line (red), then what is expected (green) with a lower and an upper
-// band, so the spread around the forecast is seen at a glance. The forecast is the weekly average the
-// table shows; the bands are the weeks that were quieter than 1 in 5 and busier than 4 in 5.
-let chartArticle = null;
-
-function percentile(sorted, share) {
-  if (!sorted.length) return 0;
-  const at = (sorted.length - 1) * share;
-  const low = Math.floor(at), high = Math.ceil(at);
-  return sorted[low] + (sorted[high] - sorted[low]) * (at - low);
-}
-
-function drawBufferChart(rows) {
-  const box = $("buffer-chart");
-  const row = rows.find((one) => one.article === chartArticle) ?? rows[0];
-  if (!row || !(row.weeks ?? []).length) { box.replaceChildren(); return; }
-  chartArticle = row.article;
-  const history = row.weeks;
-  const ahead = Math.max(4, Number($("buffer-horizon").value) || 4);
-  const sorted = [...history].sort((a, b) => a - b);
-  const forecast = row.per_week, lower = percentile(sorted, 0.2), upper = percentile(sorted, 0.8);
-  const width = 1000, height = 115, left = 40, right = 12, top = 8, bottom = 28;
-  const total = history.length + ahead;
-  const peak = Math.max(...history, upper, forecast, 1) * 1.08;
-  const x = (index) => left + (index / Math.max(1, total - 1)) * (width - left - right);
-  const y = (value) => top + (1 - value / peak) * (height - top - bottom);
-  const line = (values, start) => values.map((value, i) => `${i ? "L" : "M"}${x(start + i).toFixed(1)},${y(value).toFixed(1)}`).join(" ");
-  const last = buffers?.window?.last ? new Date(buffers.window.last + "T12:00:00") : new Date();
-  const dayOf = (index) => {
-    const day = new Date(last); day.setDate(day.getDate() + (index - (history.length - 1)) * 7);
-    return day.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-  };
-
-  const parts = [];
-  for (let n = 0; n <= 2; n++) {
-    const value = (peak / 2) * n;
-    parts.push(svg("line", { x1: left, x2: width - right, y1: y(value), y2: y(value), class: "chart-grid" }));
-    parts.push(svg("text", { x: left - 6, y: y(value) + 4, class: "chart-label end" }, [showNum(Math.round(value))]));
-  }
-  const step = Math.max(1, Math.ceil(total / 8));
-  for (let i = 0; i < total; i += step) {
-    parts.push(svg("text", { x: x(i), y: height - bottom + 14, class: "chart-label end",
-                             transform: `rotate(-20 ${x(i)} ${height - bottom + 14})` }, [dayOf(i)]));
-  }
-  parts.push(svg("line", { x1: x(history.length - 0.5), x2: x(history.length - 0.5), y1: top, y2: height - bottom, class: "chart-now" }));
-  const flat = (value) => Array(ahead).fill(value);
-  const joined = (values) => [history[history.length - 1], ...values];
-  const from = history.length - 1;
-  parts.push(svg("path", { d: line(history, 0), class: "chart-line past" }));
-  parts.push(svg("path", { d: line(joined(flat(upper)), from), class: "chart-line upper" }));
-  parts.push(svg("path", { d: line(joined(flat(forecast)), from), class: "chart-line forecast" }));
-  parts.push(svg("path", { d: line(joined(flat(lower)), from), class: "chart-line lower" }));
-  history.forEach((value, i) => parts.push(tip(svg("circle", { cx: x(i), cy: y(value), r: 2.5, class: "chart-dot past" }),
-    `${dayOf(i)}: ${showNum(value)}`)));
-  for (const [name, value] of [["upper", upper], ["forecast", forecast], ["lower", lower]]) {
-    parts.push(tip(svg("circle", { cx: x(total - 1), cy: y(value), r: 3, class: `chart-dot ${name}` }),
-      `${name}: ${showNum(value)} a week`));
-  }
-  const legend = el("div", { className: "chart-legend" }, [
-    el("strong", { textContent: row.article }),
-    el("span", { className: "key past", textContent: "weekly use" }),
-    el("span", { className: "key forecast", textContent: `forecast ${showNum(forecast)}` }),
-    el("span", { className: "key lower", textContent: `lower ${showNum(lower)}` }),
-    el("span", { className: "key upper", textContent: `upper ${showNum(upper)}` }),
-    el("span", { className: "muted", textContent: "click an article below to draw it" }),
-  ]);
-  box.replaceChildren(svg("svg", { viewBox: `0 0 ${width} ${height}`, class: "chart", role: "img",
-                                   "aria-label": `Weekly use and forecast of ${row.article}` }, parts), legend);
-}
-
 function drawBuffers() {
   if (!buffers) return;
-  const limit = bufferMin();
-  const rows = bufferAll
-    ? buffers.articles
-    : buffers.articles.filter((row) => row.zone === "red" || row.buffer_share < limit);
-  $("buffer-chips").replaceChildren(...[10, 15, 20, 25, 30, 40].map((value) =>
-    el("button", { className: "mini", type: "button", textContent: `${value}%`,
-                   "aria-pressed": String(value === limit), onclick: () => setBufferMin(value) })));
+  const rows = buffers.articles.filter((row) => row.zone === "red" || row.buffer_share < BUFFER_UNDER);
 
   renderTable($("table-buffers"), [
     {
@@ -3452,15 +3364,9 @@ function drawBuffers() {
     { label: "Zone", cell: (row) => zonePill(row.zone) },
     { label: "To order", numeric: true, cell: (row) => (row.to_order ? showNum(row.to_order) : "—") },
     { label: "Spike risk", numeric: true, cell: (row) => `${showNum(row.spike_risk)}%` },
-  ], rows, bufferAll ? "Nothing stored yet." : `No article under ${limit}% of its buffer.`);
+  ], rows, `No article under ${BUFFER_UNDER}% of its buffer.`);
 
   drawBufferChart(rows);
-  const counts = buffers.counts;
-  $("buffer-counts").textContent =
-    `${counts.articles} article(s) · ${counts.red} red · ${counts.yellow} yellow · `
-    + `${counts.green} green · ${counts.uncounted} not counted`;
-  $("buffer-risky").setAttribute("aria-pressed", String(!bufferAll));
-  $("buffer-all").setAttribute("aria-pressed", String(bufferAll));
   drawBufferCharts();
 
   const chain = buffers.chain;
@@ -3497,11 +3403,7 @@ async function renderBuffers() {
   drawBuffers();
 }
 
-try { $("buffer-min").value = localStorage.getItem("buffer-min") || 20; } catch {}
-$("buffer-min").addEventListener("change", () => setBufferMin(bufferMin()));
 $("buffer-apply").addEventListener("click", renderBuffers);
-$("buffer-all").addEventListener("click", () => { bufferAll = true; drawBuffers(); });
-$("buffer-risky").addEventListener("click", () => { bufferAll = false; drawBuffers(); });
 
 function renderDraft() {
   const drawn = orderDraft != null && orderDraft.lines.length > 0;

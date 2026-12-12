@@ -77,9 +77,8 @@ pipx install git+https://github.com/Louis31921c/Inventory-Manager.git#subdirecto
 stock-manager
 ```
 
-The first time, you choose a name and a password. A brand new database starts with half a year
-of invented paperwork, so there is something to look at straight away. Everything in it is
-made up. To start empty instead, set `SAMPLE_DATA=0`.
+The first time, you choose a name and a password. A new database starts empty: add your
+suppliers, then photograph or import your first delivery notes.
 
 To read photos you need an AI model. The default is the Claude Code command line, already
 signed in on your computer (no key needed); Gemini also works. Everything except reading
