@@ -19,6 +19,8 @@ dependencies = [
     "pillow>=10",
     "reportlab>=4.0",
     "cryptography>=43",
+    # Used at start-up to work the heavy screens out ahead of the first click.
+    "httpx>=0.27",
 ]
 
 [project.optional-dependencies]
@@ -48,7 +50,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["inventory"]
+packages = ["inventory", "inventory.broker"]
 
 [tool.setuptools.package-data]
 inventory = ["rules.md", "prompts/*.md", "web_ui/*.html", "web_ui/*.css", "web_ui/*.txt",
