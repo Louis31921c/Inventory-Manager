@@ -188,7 +188,7 @@ Exports: inventory, purchase orders, bills and quotes as CSV, XLSX or Parquet (`
 
 ## 15. Command line
 
-`stock run | read | search | ask | sql | export | backup | restore | vocab | audit | errors | sync | password | where | shrink | archive`. A new database starts empty.
+`stock run | read | search | ask | sql | export | backup | restore | vocab | audit | errors | sync | password | where | shrink | archive | sample`. `stock sample` adds made-up quotes, part deliveries, bills and baskets to an existing database; a new database fills itself with about two months of made-up paperwork in around 10 seconds (`SAMPLE_DATA=0` to start empty).
 
 ## 16. Not built
 

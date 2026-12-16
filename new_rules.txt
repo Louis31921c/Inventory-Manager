@@ -31,3 +31,6 @@
 
 [2026-12-16] Request: make sure it works when curled from GitHub.
 - DONE: install.sh at the repo root installs and starts it with one curl line (in the README). Fixed a crash when GTK is installed but has no screen: it now opens in the browser. A fresh download with the latest libraries passes the tests.
+
+[2026-12-16] Request: bring back a small sample data set, just enough for every feature, instead of six months.
+- DONE: a new database fills with two months of made-up paperwork (about 10 seconds), now with a few truck runs this week, a site request, stock held back and a demo billing address. SAMPLE_DATA=0 starts empty; the freight broker stays removed.
