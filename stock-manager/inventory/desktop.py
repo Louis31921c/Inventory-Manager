@@ -140,6 +140,10 @@ def open_window(url, stop):
         from gi.repository import Gdk, Gtk, WebKit2
     except (ImportError, ValueError):
         return False
+    # GTK can be installed and still have no screen to draw on (a remote shell, a bare
+    # session). Making a window would then crash, so the browser is used instead.
+    if not Gtk.init_check()[0]:
+        return False
 
     from gi.repository import GLib
 
@@ -260,8 +264,8 @@ def open_browser(url):
     import webbrowser
 
     webbrowser.open(url)
-    print(f"{TITLE} is at {url}")
-    print("close this window to stop it")
+    print(f"{TITLE} is at {url}", flush=True)
+    print("press Ctrl+C here to stop it", flush=True)
     try:
         while True:
             time.sleep(3600)

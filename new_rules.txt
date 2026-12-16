@@ -28,3 +28,6 @@
 
 [2026-12-12] Request: on the repo, remove the made-up sample data, and the freight broker with it.
 - DONE: the sample generator, the freight broker (code, BROKER.md, hermes rules, tests) and the "stock sample" command are gone; a new database starts empty. Also removed the leftover script of the safety stock threshold row, and made a feedback test follow the real date.
+
+[2026-12-16] Request: make sure it works when curled from GitHub.
+- DONE: install.sh at the repo root installs and starts it with one curl line (in the README). Fixed a crash when GTK is installed but has no screen: it now opens in the browser. A fresh download with the latest libraries passes the tests.

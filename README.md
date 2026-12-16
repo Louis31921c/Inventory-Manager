@@ -70,7 +70,13 @@ Every new rule starts in a test mode that only pretends, and a kill switch stops
 
 ## Try it
 
-You need Python 3.11 or newer.
+You need Python 3.11 or newer. On Linux or macOS, this installs it and starts it:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Louis31921c/Inventory-Manager/main/install.sh | sh
+```
+
+Or with pipx:
 
 ```bash
 pipx install git+https://github.com/Louis31921c/Inventory-Manager.git#subdirectory=stock-manager
