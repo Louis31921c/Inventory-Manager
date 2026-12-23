@@ -48,3 +48,10 @@
 - DONE: quiet buttons (open, look again now, this week, Test...) lose the red cross; only Cancel, Stop, Discard,
   Forget and take out keep it. Ship shows its own title; the left panel lights the screen you are on, however
   you got there. "users Log" reads "Users log"; the page and left panel say Logistics Manager.
+
+[2026-12-23] Request: change the README images, no French text on them; remove any sample data from GitHub.
+- DONE: the made-up paperwork is gone again (simulation.py, simulation_catalogue.py, SAMPLE_DATA, `stock sample`):
+  a new database starts empty and the README says so. The test fixtures under tests/ stay: English, made up,
+  needed by the tests.
+- DONE: the five README screenshots are retaken at 1280 x 800 in the app's own WebKit, from a throwaway English
+  database (never committed): English articles, sites, addresses and contacts. Anomalies shows its own title.
