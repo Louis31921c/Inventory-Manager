@@ -977,7 +977,7 @@ def test_server_locks_everything_until_the_password(tmp_path, monkeypatch):
     with TestClient(server.app) as client:
         assert client.get("/", follow_redirects=False).status_code == 303
         assert client.get("/api/data").status_code == 401
-        assert ">create</button>" in client.get("/unlock").text
+        assert ">Create account</button>" in client.get("/unlock").text
 
         assert client.post("/unlock", data={"user": "alex", "password": "x"},
                            headers={"origin": "http://evil.example"}).status_code == 403
@@ -987,6 +987,8 @@ def test_server_locks_everything_until_the_password(tmp_path, monkeypatch):
                                               "again": "nope"}, headers=mine,
                              follow_redirects=False)
         assert answer.status_code == 200
+        # The page says what went wrong and keeps the name that was typed.
+        assert "The two passwords don&#x27;t match." in answer.text and 'value="alex"' in answer.text
         assert client.get("/api/data").status_code == 401
         answer = client.post("/unlock", data={"user": "alex", "password": "correct horse",
                                               "again": "correct horse"}, headers=mine,
@@ -997,13 +999,14 @@ def test_server_locks_everything_until_the_password(tmp_path, monkeypatch):
         assert client.post("/lock", headers=mine, follow_redirects=False).status_code == 303
         assert client.get("/api/data").status_code == 401
         page = client.get("/unlock").text
-        assert ">ENTER</button>" in page
+        assert ">Sign in</button>" in page
         assert "readonly" not in page
 
         answer = client.post("/unlock", data={"user": "someone else",
                                               "password": "correct horse"}, headers=mine,
                              follow_redirects=False)
         assert answer.status_code == 200
+        assert "Wrong user or password." in answer.text
         assert client.get("/api/data").status_code == 401
 
         answer = client.post("/unlock", data={"user": "alex", "password": "correct horse"},
@@ -6029,7 +6032,7 @@ def test_a_role_limits_what_the_browser_may_do_and_the_pages_carry_security_head
         assert sign_in(boss, "alex", "correct horse", "correct horse").status_code == 303
         home = boss.get("/api/data")
         for header, value in (("x-content-type-options", "nosniff"), ("x-frame-options", "DENY"),
-                              ("referrer-policy", "no-referrer"), ("cache-control", "no-store")):
+                              ("referrer-policy", "same-origin"), ("cache-control", "no-store")):
             assert home.headers[header] == value
         assert "frame-ancestors 'none'" in home.headers["content-security-policy"]
         assert "default-src 'self'" in boss.get("/unlock").headers["content-security-policy"]
@@ -6093,3 +6096,34 @@ def test_the_audit_log_is_chained_and_an_edit_or_a_removal_shows(vault_home, db_
     vault.key_file().unlink()
     vault.forget_cached_key()
     assert audit.verify(db_path)["ok"] is False
+
+
+def test_our_own_forms_pass_the_origin_check_and_other_sites_do_not(tmp_path, monkeypatch):
+    """A browser posting the sign-in form from our own page must get through; another site must not.
+
+    With "Referrer-Policy: no-referrer" a browser sends "Origin: null" on a plain form post, and the
+    first account could not be made at all. Sec-Fetch-Site is what a browser says about who sent it.
+    """
+    import importlib
+
+    from fastapi.testclient import TestClient
+
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("STOCK_VAULT_KEYRING", "0")
+    monkeypatch.delenv("STOCK_USER", raising=False)
+    from inventory import config as config_module
+    from inventory import server as server_module
+
+    importlib.reload(config_module)
+    server = importlib.reload(server_module)
+    form = {"user": "alex", "password": "correct horse", "again": "correct horse"}
+    with TestClient(server.app) as client:
+        page = client.get("/unlock")
+        assert page.headers["referrer-policy"] == "same-origin"
+        foreign = client.post("/unlock", data=form, follow_redirects=False,
+                              headers={"origin": "null", "sec-fetch-site": "cross-site"})
+        assert foreign.status_code == 403
+        own = client.post("/unlock", data=form, follow_redirects=False,
+                          headers={"origin": "null", "sec-fetch-site": "same-origin"})
+        assert own.status_code == 303

@@ -332,7 +332,10 @@ async def security_headers(request: Request, call_next):
     response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
-    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    # same-origin, not no-referrer: with no-referrer a browser sends "Origin: null" on a plain form
+    # post, so the origin check below refused our own sign-in, Exit and Remember me forms. Other
+    # sites still get no referrer at all.
+    response.headers.setdefault("Referrer-Policy", "same-origin")
     response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
     response.headers.setdefault("Content-Security-Policy", CSP)
     if request.url.path.startswith(("/api/", "/export")):
@@ -343,17 +346,24 @@ async def security_headers(request: Request, call_next):
 def unlock_page(error="", user=""):
     setting_up = not lock.ready
     page = UNLOCK.read_text(encoding="utf-8")
+    named = user or lock.user or ""
     replacements = {
-        "FIRST_LINE": "first run" if setting_up else "SIGN IN",
-        "USER_VALUE": html.escape(user or lock.user or ""),
-        "USER_STATE": "required autofocus" if setting_up else "required",
+        "PAGE_TITLE": "First start" if setting_up else "Sign in",
+        "FIRST_LINE": ("Welcome. Create the first account: it is the administrator."
+                       if setting_up else "Sign in to continue."),
+        # What went wrong, said on the page: a wrong or short password used to reload it silently.
+        "ERROR_LINE": f'<p class="error" role="alert">{html.escape(error)}</p>' if error else "",
+        "USER_VALUE": html.escape(named),
+        # The cursor starts where there is something to type.
+        "USER_STATE": "required" if named and not setting_up else "required autofocus",
+        "PASSWORD_FOCUS": "autofocus" if named and not setting_up else "",
         "PASSWORD_MODE": "new-password" if setting_up else "current-password",
-        "CONFIRM_ROW": ('<div class="row"><label for="again">again    : </label>'
+        "CONFIRM_ROW": ('<div class="row"><label for="again">Repeat password</label>'
                         '<input type="password" id="again" name="again" '
                         'autocomplete="new-password" required></div>') if setting_up else "",
-        "BUTTON_LABEL": "create" if setting_up else "ENTER",
-        "HINT": ("choose the name your changes are signed with, and a password of at least "
-                 f"{account.MIN_LENGTH} characters" if setting_up else "awaiting"),
+        "BUTTON_LABEL": "Create account" if setting_up else "Sign in",
+        "HINT_LINE": ('<p class="hint">Your changes are signed with this name. The password needs at '
+                      f'least {account.MIN_LENGTH} characters.</p>') if setting_up else "",
     }
     for key, value in replacements.items():
         page = page.replace(key, value)
@@ -456,7 +466,9 @@ async def same_origin(request: Request, call_next):
     if request.method in WRITING:
         origin = request.headers.get("origin") or request.headers.get("referer") or ""
         mine = str(request.base_url).rstrip("/")
-        if not origin.startswith(mine):
+        # A browser that says the request is from this same site is believed: a page can't forge it.
+        same_site = request.headers.get("sec-fetch-site") == "same-origin"
+        if not same_site and not origin.startswith(mine):
             return JSONResponse({"detail": "Refused: that request came from somewhere else."}, 403)
     return await call_next(request)
 

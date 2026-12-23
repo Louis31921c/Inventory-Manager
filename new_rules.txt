@@ -34,3 +34,17 @@
 
 [2026-12-16] Request: bring back a small sample data set, just enough for every feature, instead of six months.
 - DONE: a new database fills with two months of made-up paperwork (about 10 seconds), now with a few truck runs this week, a site request, stock held back and a demo billing address. SAMPLE_DATA=0 starts empty; the freight broker stays removed.
+
+[2026-12-23] Request: check the downloadable version for forgotten bugs (curl it from GitHub, set it up, check what's up); a nice UX.
+- DONE: a fresh install could not create its first account: every form post (sign-in, Remember me, Exit) was refused
+  with a bare "Refused: that request came from somewhere else". Referrer-Policy no-referrer made the browser send
+  "Origin: null"; it is same-origin now, and a browser's Sec-Fetch-Site: same-origin is accepted. Tested in the
+  app's own WebKit window.
+- DONE: DDMRP buffers was blank and Safety stock watch lost its graph: drawBufferChart had been removed with the
+  broker on 12-12 while still called. The graph is back.
+- DONE: sign-in page: the logo stands above the box instead of behind it; a wrong, short or mismatched password
+  says so (it reloaded silently) and the user name stays typed; "Create account" / "Sign in", "Repeat password",
+  the 8-character hint shows; tab "First start" / "Sign in - Logistics Manager".
+- DONE: quiet buttons (open, look again now, this week, Test...) lose the red cross; only Cancel, Stop, Discard,
+  Forget and take out keep it. Ship shows its own title; the left panel lights the screen you are on, however
+  you got there. "users Log" reads "Users log"; the page and left panel say Logistics Manager.

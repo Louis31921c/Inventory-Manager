@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Stock Manager</title>
+<title>Logistics Manager</title>
 <link rel="icon" href="/icon.png">
 <link rel="stylesheet" href="/sap.css">
 
@@ -73,7 +73,7 @@
 <div class="workspace">
 <aside class="tree" aria-label="Navigation">
   <button type="button" class="tree-head" id="tree-toggle" aria-expanded="true"
-          aria-controls="tree-list">Stock Manager Menu</button>
+          aria-controls="tree-list">Logistics Manager menu</button>
   <div id="tree-list">
   <button type="button" data-goes="home" data-tc="SMEN" aria-current="true">Home</button>
   <button type="button" data-goes="capture" data-tc="MIGO">Import data</button>
@@ -169,7 +169,7 @@
     </label>
     <div class="row">
       <button class="action" id="read-btn" disabled>ENTER</button>
-      <button class="action ghost" id="cancel-read" hidden>Stop</button>
+      <button class="action ghost stop" id="cancel-read" hidden>Stop</button>
     </div>
     <div id="read-status" hidden></div>
   </div>
@@ -244,7 +244,7 @@
     <div id="review-problems"></div>
     <div class="row">
       <button class="action" id="save-btn">Save the note</button>
-      <button class="action ghost" id="discard-btn">Discard</button>
+      <button class="action ghost stop" id="discard-btn">Discard</button>
     </div>
   </div>
 </section>
@@ -346,7 +346,7 @@
       placeholder="SELECT * FROM inventory_lines"></textarea></label>
     <div class="row">
       <button class="action" id="ask-btn">Run</button>
-      <button class="action ghost" id="cancel-ask" hidden>Stop</button>
+      <button class="action ghost stop" id="cancel-ask" hidden>Stop</button>
     </div>
     <div id="ask-status" hidden></div>
     <pre class="sql" id="ask-sql" hidden></pre>
@@ -365,7 +365,7 @@
     </label>
     <div class="row">
       <button class="action" id="read-list" disabled>ENTER</button>
-      <button class="action ghost" id="cancel-list" hidden>Stop</button>
+      <button class="action ghost stop" id="cancel-list" hidden>Stop</button>
     </div>
     <div id="list-status" hidden></div>
   </div>
@@ -386,7 +386,7 @@
     <div id="list-problems"></div>
     <div class="row">
       <button class="action" id="list-save">Save the list</button>
-      <button class="action ghost" id="list-discard">Discard</button>
+      <button class="action ghost stop" id="list-discard">Discard</button>
     </div>
   </div>
 
@@ -606,7 +606,7 @@
     </div>
     <div class="row">
       <button class="action" id="bill-save">Save the bill</button>
-      <button class="action ghost" id="bill-discard">Discard</button>
+      <button class="action ghost stop" id="bill-discard">Discard</button>
     </div>
     <div id="bill-review-note"></div>
   </div>
@@ -738,7 +738,7 @@
     <p class="muted" id="order-cheapest"></p>
     <div class="row">
       <button class="action" id="ask-agent">draft the order</button>
-      <button class="action ghost" id="drop-draft" hidden>discard</button>
+      <button class="action ghost stop" id="drop-draft" hidden>discard</button>
     </div>
     <div id="agent-note"></div>
     <div id="draft" hidden>
@@ -889,7 +889,7 @@
       <label class="field narrow"><span>EUR</span><input id="wl-amount" inputmode="decimal"></label>
       <label class="field grow"><span>note</span><input id="wl-note" autocomplete="off" placeholder="what this is"></label>
       <label class="field narrow" style="justify-content: flex-end"><button class="action" id="wl-in" type="button">put in</button></label>
-      <label class="field narrow" style="justify-content: flex-end"><button class="action ghost" id="wl-out" type="button">take out</button></label>
+      <label class="field narrow" style="justify-content: flex-end"><button class="action ghost stop" id="wl-out" type="button">take out</button></label>
     </div>
     <div class="row">
       <label class="field narrow"><span>Plutus spends</span><select id="pl-mode"><option value="off">off</option>
@@ -1094,7 +1094,7 @@
       </div>
       <div class="row tight">
         <button class="action" id="mail-oauth-start">Sign in</button>
-        <button class="action ghost" id="mail-oauth-forget">Forget the sign-in</button>
+        <button class="action ghost stop" id="mail-oauth-forget">Forget the sign-in</button>
       </div>
       <div id="mail-oauth-code" hidden>
         <p class="legend">Open <a id="mail-oauth-uri" target="_blank" rel="noopener"
@@ -1125,7 +1125,7 @@
     </div>
     <div class="row">
       <button class="action" id="chat-save">Save the bot</button>
-      <button class="action ghost" id="chat-forget">Forget the token</button>
+      <button class="action ghost stop" id="chat-forget">Forget the token</button>
     </div>
     <div id="chat-note"></div>
 
@@ -1143,7 +1143,7 @@
     <div class="row">
       <button class="action" id="slack-save">Save the bot</button>
       <button class="action ghost" id="slack-check">Test the connection</button>
-      <button class="action ghost" id="slack-forget">Forget both tokens</button>
+      <button class="action ghost stop" id="slack-forget">Forget both tokens</button>
     </div>
     <div id="slack-note"></div>
 
@@ -1180,7 +1180,7 @@
   </div>
 
   <div class="card">
-    <h2>users Log</h2>
+    <h2>Users log</h2>
     <p class="muted">Users</p>
     <div class="scroll-x short-box"><table id="table-users"></table></div>
     <p class="muted">Lastest events</p>
@@ -1398,9 +1398,9 @@ function entryName(node) {
 }
 
 document.addEventListener("click", (event) => {
-  const node = event.target.closest?.(".tree button, [role=menuitem]");
+  const node = event.target.closest?.(".tree button, [role=menuitem], .menubar > button[data-title]");
   if (!node || node.hasAttribute("aria-expanded") || node.classList.contains("sub-head")) return;
-  const name = entryName(node);
+  const name = node.dataset.title || entryName(node);
   if (!name) return;
   pickedTitle = { name, at: Date.now() };
   setTimeout(() => { $("screen-title").textContent = name; }, 0);
@@ -1421,8 +1421,9 @@ function openTab(name) {
   for (const node of document.querySelectorAll(".tree button[data-goes]")) {
     node.setAttribute("aria-current", String(node.dataset.goes === name));
   }
+  if (name === "home") markTree("", "Home");
   const fresh = pickedTitle && Date.now() - pickedTitle.at < 4000 ? pickedTitle.name : null;
-  $("screen-title").textContent = fresh || SCREEN_TITLES[name] || "Stock Manager";
+  $("screen-title").textContent = fresh || SCREEN_TITLES[name] || "Logistics Manager";
   if (screenTrail[screenTrail.length - 1] !== name) screenTrail.push(name);
   if (screenTrail.length > 30) screenTrail.shift();
   try {
@@ -3343,6 +3344,76 @@ function bufferGauge(row) {
       el("span", { className: `gauge-${row.zone === "red" ? "red" : row.zone === "yellow" ? "yellow" : "green"}`,
                    style: `width:${share}%` })]),
     el("span", { className: "gauge-pct", textContent: `${showNum(row.buffer_share)}%` })]);
+}
+
+// One article's weekly use as a line (red), then what is expected (green) with a lower and an upper
+// band, so the spread around the forecast is seen at a glance. The forecast is the weekly average the
+// table shows; the bands are the weeks that were quieter than 1 in 5 and busier than 4 in 5.
+let chartArticle = null;
+
+function percentile(sorted, share) {
+  if (!sorted.length) return 0;
+  const at = (sorted.length - 1) * share;
+  const low = Math.floor(at), high = Math.ceil(at);
+  return sorted[low] + (sorted[high] - sorted[low]) * (at - low);
+}
+
+function drawBufferChart(rows) {
+  const box = $("buffer-chart");
+  const row = rows.find((one) => one.article === chartArticle) ?? rows[0];
+  if (!row || !(row.weeks ?? []).length) { box.replaceChildren(); return; }
+  chartArticle = row.article;
+  const history = row.weeks;
+  const ahead = Math.max(4, Number($("buffer-horizon").value) || 4);
+  const sorted = [...history].sort((a, b) => a - b);
+  const forecast = row.per_week, lower = percentile(sorted, 0.2), upper = percentile(sorted, 0.8);
+  const width = 1000, height = 115, left = 40, right = 12, top = 8, bottom = 28;
+  const total = history.length + ahead;
+  const peak = Math.max(...history, upper, forecast, 1) * 1.08;
+  const x = (index) => left + (index / Math.max(1, total - 1)) * (width - left - right);
+  const y = (value) => top + (1 - value / peak) * (height - top - bottom);
+  const line = (values, start) => values.map((value, i) => `${i ? "L" : "M"}${x(start + i).toFixed(1)},${y(value).toFixed(1)}`).join(" ");
+  const last = buffers?.window?.last ? new Date(buffers.window.last + "T12:00:00") : new Date();
+  const dayOf = (index) => {
+    const day = new Date(last); day.setDate(day.getDate() + (index - (history.length - 1)) * 7);
+    return day.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  };
+
+  const parts = [];
+  for (let n = 0; n <= 2; n++) {
+    const value = (peak / 2) * n;
+    parts.push(svg("line", { x1: left, x2: width - right, y1: y(value), y2: y(value), class: "chart-grid" }));
+    parts.push(svg("text", { x: left - 6, y: y(value) + 4, class: "chart-label end" }, [showNum(Math.round(value))]));
+  }
+  const step = Math.max(1, Math.ceil(total / 8));
+  for (let i = 0; i < total; i += step) {
+    parts.push(svg("text", { x: x(i), y: height - bottom + 14, class: "chart-label end",
+                             transform: `rotate(-20 ${x(i)} ${height - bottom + 14})` }, [dayOf(i)]));
+  }
+  parts.push(svg("line", { x1: x(history.length - 0.5), x2: x(history.length - 0.5), y1: top, y2: height - bottom, class: "chart-now" }));
+  const flat = (value) => Array(ahead).fill(value);
+  const joined = (values) => [history[history.length - 1], ...values];
+  const from = history.length - 1;
+  parts.push(svg("path", { d: line(history, 0), class: "chart-line past" }));
+  parts.push(svg("path", { d: line(joined(flat(upper)), from), class: "chart-line upper" }));
+  parts.push(svg("path", { d: line(joined(flat(forecast)), from), class: "chart-line forecast" }));
+  parts.push(svg("path", { d: line(joined(flat(lower)), from), class: "chart-line lower" }));
+  history.forEach((value, i) => parts.push(tip(svg("circle", { cx: x(i), cy: y(value), r: 2.5, class: "chart-dot past" }),
+    `${dayOf(i)}: ${showNum(value)}`)));
+  for (const [name, value] of [["upper", upper], ["forecast", forecast], ["lower", lower]]) {
+    parts.push(tip(svg("circle", { cx: x(total - 1), cy: y(value), r: 3, class: `chart-dot ${name}` }),
+      `${name}: ${showNum(value)} a week`));
+  }
+  const legend = el("div", { className: "chart-legend" }, [
+    el("strong", { textContent: row.article }),
+    el("span", { className: "key past", textContent: "weekly use" }),
+    el("span", { className: "key forecast", textContent: `forecast ${showNum(forecast)}` }),
+    el("span", { className: "key lower", textContent: `lower ${showNum(lower)}` }),
+    el("span", { className: "key upper", textContent: `upper ${showNum(upper)}` }),
+    el("span", { className: "muted", textContent: "click an article below to draw it" }),
+  ]);
+  box.replaceChildren(svg("svg", { viewBox: `0 0 ${width} ${height}`, class: "chart", role: "img",
+                                   "aria-label": `Weekly use and forecast of ${row.article}` }, parts), legend);
 }
 
 function drawBuffers() {
@@ -5347,7 +5418,7 @@ async function loadChain() {
       await gateSay(now.request_id, "approve");
       await loadChain();
     });
-    const cancel = el("button", { className: "action ghost", textContent: "Cancel" });
+    const cancel = el("button", { className: "action ghost stop", textContent: "Cancel" });
     cancel.addEventListener("click", async () => {
       await gateSay(now.request_id, "cancel");
       await loadChain();
@@ -5468,7 +5539,7 @@ function gateRow(held) {
   const buttons = el("div", { className: "row tight" });
   const approve = el("button", { className: "action", textContent: "Approve" });
   approve.addEventListener("click", () => gateSay(held.request_id, "approve"));
-  const cancel = el("button", { className: "action ghost", textContent: "Cancel" });
+  const cancel = el("button", { className: "action ghost stop", textContent: "Cancel" });
   cancel.addEventListener("click", () => gateSay(held.request_id, "cancel"));
   const develop = el("button", { className: "mini", textContent: "Develop database" });
   develop.addEventListener("click", () => {
@@ -6485,10 +6556,18 @@ function closeNewMenus(except) {
 }
 
 // One line of a menu, or of the tree: runs the entry and says where it went.
+function markTree(menu, label) {
+  for (const leaf of document.querySelectorAll("#tree-list .tree-leaf, #tree-list .tree-top")) {
+    if (leaf.dataset.key === `${menu}|${label}`) leaf.setAttribute("aria-current", "true");
+    else leaf.removeAttribute("aria-current");
+  }
+}
+
 function runEntry(menu, label, run) {
   closeNewMenus();
   for (const spec of ALL_MENUS) closeMenu(spec);
   run();
+  if (label !== "Terminal") markTree(menu, label);
   if (label !== "Terminal") say(`${menu} · ${label}`);
 }
 
@@ -6522,6 +6601,7 @@ function buildNewMenus() {
     if (menu.entries.length === 1) {
       const [label, run] = menu.entries[0];
       const button = el("button", { type: "button", textContent: menu.name, title: label });
+      button.dataset.title = label;
       button.addEventListener("click", () => runEntry(menu.name, label, run));
       before.before(button);
       continue;
@@ -6570,6 +6650,7 @@ function buildNewTree() {
   const settings = old.find((node) => node.dataset.goes === "settings");
   const leaf = (menu, [label, run, countId]) => {
     const button = el("button", { type: "button", className: "tree-leaf", textContent: label });
+    button.dataset.key = `${menu}|${label}`;
     if (countId && $(countId)) {
       const count = el("span", { className: "count" });
       const copy = () => { count.textContent = $(countId).textContent ? ` ${$(countId).textContent}` : ""; };
@@ -6586,6 +6667,7 @@ function buildNewTree() {
   };
   const top = (node, label) => {
     const button = el("button", { type: "button", className: "tree-top", textContent: label });
+    button.dataset.key = `|${label}`;
     button.addEventListener("click", () => {
       for (const other of list.querySelectorAll(".tree-leaf, .tree-top")) other.removeAttribute("aria-current");
       node.click();

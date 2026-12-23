@@ -1021,7 +1021,9 @@ button.action, .mini, button.heading-tab, .stock-choice button, .fkey {
 }
 button.action { font-weight: 400; padding: 2px 10px; }
 button.action::before { color: var(--green); content: "\2714 "; font-weight: 700; }
-button.action.ghost::before { color: var(--red); content: "\2715 "; }
+/* A quiet button carries no mark; only one that stops, cancels or throws away gets the red cross. */
+button.action.ghost::before { content: none; }
+button.action.stop::before { color: var(--red); content: "\2715 "; font-weight: 700; }
 button.action:hover, .mini:hover, button.heading-tab:hover, .stock-choice button:hover, .fkey:hover {
   background: linear-gradient(180deg, #fff, #c9daf0);
   border-color: var(--accent);
