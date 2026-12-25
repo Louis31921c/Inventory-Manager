@@ -62,9 +62,6 @@
 <div class="toolbar">
   <button class="tool" id="dash-toggle" type="button" aria-expanded="false">Bugs dashboard</button>
   <span class="toolbar-gap"></span>
-  <form method="post" action="/lock" id="lock-form">
-    <button class="tool" type="submit" title="Lock the session (F8)">Remember me</button>
-  </form>
   <form method="post" action="/exit" id="quit-form">
     <button class="tool stop" type="submit" title="Exit (F9)">Exit</button>
   </form>
@@ -784,27 +781,6 @@
       <button class="action ghost" type="button" id="bk-test">test the connection</button>
     </div>
     <div id="bk-note"></div>
-  </div>
-
-  <div class="card" id="users-card">
-    <h2>Users</h2>
-    <p class="muted">viewer reads; buyer enters the day's work; approver decides what spends or changes the books;
-      admin sets the program up. The first account is always an administrator.</p>
-    <div class="row">
-      <label class="field grow"><span>name</span><input id="us-name" autocomplete="off"></label>
-      <label class="field narrow"><span>role</span><select id="us-role"></select></label>
-      <label class="field grow"><span>password, 8 characters or more</span><input id="us-pass" type="password" autocomplete="new-password"></label>
-      <label class="field narrow" style="justify-content: flex-end"><button class="action" type="button" id="us-add">add</button></label>
-    </div>
-    <div id="us-note"></div>
-    <div class="scroll-x short-box"><table id="table-users"></table></div>
-    <p class="eyebrow">My password</p>
-    <div class="row">
-      <label class="field grow"><span>old</span><input id="mp-old" type="password" autocomplete="current-password"></label>
-      <label class="field grow"><span>new</span><input id="mp-new" type="password" autocomplete="new-password"></label>
-      <label class="field narrow" style="justify-content: flex-end"><button class="action ghost" type="button" id="mp-save">change</button></label>
-    </div>
-    <div id="mp-note"></div>
   </div>
 
   <div class="card" id="pack-card">
@@ -3025,7 +3001,7 @@ async function renderAudit() {
     { label: "Corrections", numeric: true, cell: (user) => String(user.corrections) },
     { label: "Events", numeric: true, cell: (user) => String(user.events) },
     { label: "Last seen", cell: (user) => showTime(user.last_seen) },
-  ], data.users ?? [], "Nobody has signed in yet.");
+  ], data.users ?? [], "Nobody has made a change yet.");
 
   renderTable($("table-audit"), [
     { label: "When", cell: (event) => showTime(event.at) },
@@ -3048,7 +3024,6 @@ const FKEYS = [
   ["F5", "Export Parquet", () => { window.location.href = "/export/all/parquet.zip"; }],
   ["F6", "Orders to come", () => oldCard("tools-drop", "Orders to come")()],
   ["F7", "Bugs dashboard", () => $("dash-toggle").click()],
-  ["F8", "Remember me", () => $("lock-form").submit()],
   ["F9", "Exit", () => $("quit-form").submit()],
 ];
 
@@ -6071,66 +6046,6 @@ setInterval(() => {
   if (!document.hidden && !$("panel-inventory").hidden) { loadReceiving(); loadCounting(); }
 }, 60000);
 
-// ---- users and roles ----------------------------------------------------------
-
-function drawUsers(data) {
-  const roles = data.roles ?? [];
-  const keep = $("us-role").value;
-  $("us-role").replaceChildren(...roles.map((role) => el("option", { value: role, textContent: role })));
-  $("us-role").value = roles.includes(keep) ? keep : "buyer";
-  renderTable($("table-users"), [
-    { label: "Name", cell: (row) => td(row.user + (row.user === data.me ? " (you)" : "")) },
-    { label: "Role", cell: (row) => {
-      if (row.first) return td("admin (first account)");
-      const pick = el("select", { className: "cell" }, roles.map((role) => el("option", { value: role, textContent: role })));
-      pick.value = row.role;
-      pick.addEventListener("change", async () => {
-        try {
-          drawUsers(await api(`/api/users/${encodeURIComponent(row.user)}/role`, putJson({ role: pick.value })));
-          notice($("us-note"), "ok", `${row.user} is now ${pick.value}.`);
-        } catch (e) { notice($("us-note"), "bad", e.message); }
-      });
-      return pick;
-    } },
-    { label: "Since", cell: (row) => td((row.created_at ?? "").slice(0, 10)) },
-    { label: "", cell: (row) => {
-      const fresh = el("input", { className: "cell", type: "password", size: 12, placeholder: "new password" });
-      const reset = el("button", { className: "mini", type: "button", textContent: "set password" });
-      reset.addEventListener("click", async () => {
-        try {
-          drawUsers(await api(`/api/users/${encodeURIComponent(row.user)}/password`, putJson({ password: fresh.value })));
-          notice($("us-note"), "ok", `${row.user} has a new password.`);
-        } catch (e) { notice($("us-note"), "bad", e.message); }
-      });
-      const parts = [fresh, reset];
-      if (!row.first && row.user !== data.me) {
-        parts.push(confirmButton("Remove", () => api(`/api/users/${encodeURIComponent(row.user)}`, { method: "DELETE" })));
-      }
-      return el("span", { className: "row tight" }, parts);
-    } },
-  ], data.users ?? [], "");
-}
-
-async function loadUsers() { try { drawUsers(await api("/api/users")); } catch {} }
-
-$("us-add").addEventListener("click", async () => {
-  try {
-    drawUsers(await api("/api/users", postJson({ user: $("us-name").value, role: $("us-role").value, password: $("us-pass").value })));
-    notice($("us-note"), "ok", `${$("us-name").value.toUpperCase()} can sign in now.`);
-    $("us-name").value = "";
-    $("us-pass").value = "";
-  } catch (e) { notice($("us-note"), "bad", e.message); }
-});
-
-$("mp-save").addEventListener("click", async () => {
-  try {
-    await api("/api/account/password", postJson({ old: $("mp-old").value, new: $("mp-new").value }));
-    $("mp-old").value = "";
-    $("mp-new").value = "";
-    notice($("mp-note"), "ok", "Your password is changed.");
-  } catch (e) { notice($("mp-note"), "bad", e.message); }
-});
-
 async function refresh() {
   try {
     const data = await api("/api/data");
@@ -6157,7 +6072,7 @@ async function refresh() {
       renderStorage(), renderChecks(), renderModels(), renderErrors(), renderBackups(),
       renderAccuracy(), renderVocabulary(), renderAudit(), loadQueue(), loadDdmrp(), loadGate(),
       loadBills(), loadMailSettings(), loadBaskets(), loadStock(), loadTables(),
-      loadQuotes(), loadRoute(), loadContacts(), loadWaiting(), loadMatch(), loadStockControl(), loadLeadTimes(), loadDashboard(), loadCalendar(), loadBillTo(), loadInbox(), loadAnomalies(), loadRequests(), loadConnections(), loadReceiving(), loadCounting(), loadUsers(), loadPolicies(), loadCharters(), loadGuardrails(), loadJudge(), loadWallet(),
+      loadQuotes(), loadRoute(), loadContacts(), loadWaiting(), loadMatch(), loadStockControl(), loadLeadTimes(), loadDashboard(), loadCalendar(), loadBillTo(), loadInbox(), loadAnomalies(), loadRequests(), loadConnections(), loadReceiving(), loadCounting(), loadPolicies(), loadCharters(), loadGuardrails(), loadJudge(), loadWallet(),
       loadPacks(), loadComing(),
     ]);
     notice($("global-notice"), "", "");
@@ -6172,11 +6087,11 @@ async function refresh() {
 const SCREEN_MENUS = [
   { menu: "system-menu", drop: "system-drop", button: "menu-system",
     panel: "panel-settings", tab: "settings", key: "settings-card", title: "System",
-    // Eleven entries nobody used. Orders go by mail to the supplier's contact; accounts are not managed here. Their cards stay in the page so the settings behind them
+    // Ten entries nobody used. Orders go by mail to the supplier's contact; accounts are not managed here. Their cards stay in the page so the settings behind them
     // still load, but no menu line reaches them.
     retired: ["pack-card", "site-stock-card", "stock-moves-card", "cycle-card", "wallet-card",
               "policies-card", "charters-card", "calendar-card", "archive-card",
-              "connections-card", "users-card"],
+              "connections-card"],
     // On the toolbar (Guardrails button) and not in the menu: it still has to open.
     noLine: ["guardrails-card"],
     skip: [] },

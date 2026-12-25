@@ -2,7 +2,6 @@ import argparse
 import asyncio
 import csv
 import hashlib
-import html
 import io
 import json
 import logging
@@ -21,19 +20,19 @@ from pathlib import Path
 
 import duckdb
 import uvicorn
-from fastapi import FastAPI, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi import FastAPI, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel
 
 from dataclasses import replace
 
-from . import (account, agents, anomalies, alerts, bankdrop, channels, counting, receiving, replies, requisitions, archive, audit, autonomy, charters, feedback, judge, payments, policies, purchasing, replenish, wallet, dashboard, disputes, documents, backorders, backup, baskets, bills, catalog,
+from . import (agents, anomalies, alerts, bankdrop, channels, counting, receiving, replies, requisitions, archive, audit, autonomy, charters, feedback, judge, payments, policies, purchasing, replenish, wallet, dashboard, disputes, documents, backorders, backup, baskets, bills, catalog,
                contacts, db, ddmrp, discord_bot,
                forecast, gate, intake, leadtimes, llm,
                mail_oauth, mailbox, matching, models_info, outbound, outbox, pg, photos, pricing, prices, quotes, reorder, routing, sheets,
                shelf, shortcuts, slack_bot, stock, stockctl, units, verify, vocabulary, watch,
                workdays)
-from . import access, states, vault
+from . import states, vault
 from .config import config_dir, load_config, set_setting
 from .models import Note, normalize_name, parse_date
 
@@ -42,16 +41,12 @@ log = logging.getLogger("inventory.web")
 WEB = Path(__file__).resolve().parent / "web_ui"
 PAGE = WEB / "app.html"
 LICENCE = WEB / "license.html"
-UNLOCK = WEB / "unlock.html"
 SUPPORTED = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp",
              "application/pdf": ".pdf"}
 config = load_config()
 app = FastAPI(title="Stock manager")
-lock = account.Lock(config.data_dir)
 backend = None
 stopper = None
-OPEN_PATHS = ("/unlock", "/robots.txt", "/sap.css", "/logo.png", "/icon.png")
-OPEN_PREFIXES = ("/fonts/",)
 WRITING = ("POST", "PUT", "PATCH", "DELETE")
 MAX_UPLOAD = 30 * 1024 * 1024
 
@@ -273,13 +268,13 @@ _read_cache = {}
 
 @app.middleware("http")
 async def remember_slow_reads(request: Request, call_next):
-    """Innermost on purpose: the lock and role checks around it run before anything is served from here."""
+    """Innermost on purpose: the user is named by the middleware around it before anything is served from here."""
     if request.method in WRITING:
         _read_cache.clear()
         return await call_next(request)
     if request.method != "GET" or request.url.path not in SLOW_READS:
         return await call_next(request)
-    key = (request.url.path, request.url.query, getattr(request.state, "role", None))
+    key = (request.url.path, request.url.query)
     hit = _read_cache.get(key)
     if hit and time.monotonic() - hit[0] < READ_LIFE:
         return Response(hit[1], media_type="application/json")
@@ -294,33 +289,9 @@ async def remember_slow_reads(request: Request, call_next):
 
 
 @app.middleware("http")
-async def require_unlock(request: Request, call_next):
-    """Nothing is served until the password has been typed on this run."""
-    path = request.url.path
-    request.state.user = None
-    if path in OPEN_PATHS or path.startswith(OPEN_PREFIXES):
-        return await call_next(request)
-
-    if os.environ.get("STOCK_NO_PASSWORD", "").strip() == "1":
-        # No sign-in on this machine: everyone who can open the window is the administrator.
-        user = lock.user or os.environ.get("STOCK_USER", "").strip() or "admin"
-        request.state.user = user
-        request.state.role = lock.role(user) or "admin"
-        response = await call_next(request)
-        response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
-        return response
-
-    user = lock.read_session(request.cookies.get(account.COOKIE))
-    if user is None:
-        if path.startswith("/api/") or path.startswith("/export"):
-            return JSONResponse({"detail": "Wrong ID or password"}, 401)
-        return RedirectResponse("/unlock", status_code=303)
-
-    request.state.user = user
-    request.state.role = lock.role(user)
-    if not access.allowed(request.state.role, request.method, path):
-        need = access.required_role(request.method, path)
-        return JSONResponse({"detail": f"A {request.state.role} may not do this: it takes a {need}."}, 403)
+async def name_the_user(request: Request, call_next):
+    """There is no sign-in: every change is signed with the name of whoever runs the program."""
+    request.state.user = config.user
     response = await call_next(request)
     response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
     return response
@@ -333,87 +304,13 @@ async def security_headers(request: Request, call_next):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     # same-origin, not no-referrer: with no-referrer a browser sends "Origin: null" on a plain form
-    # post, so the origin check below refused our own sign-in, Exit and Remember me forms. Other
+    # post, so the origin check below refused our own Exit form. Other
     # sites still get no referrer at all.
     response.headers.setdefault("Referrer-Policy", "same-origin")
     response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
     response.headers.setdefault("Content-Security-Policy", CSP)
     if request.url.path.startswith(("/api/", "/export")):
         response.headers["Cache-Control"] = "no-store"
-    return response
-
-
-def unlock_page(error="", user=""):
-    setting_up = not lock.ready
-    page = UNLOCK.read_text(encoding="utf-8")
-    named = user or lock.user or ""
-    replacements = {
-        "PAGE_TITLE": "First start" if setting_up else "Sign in",
-        "FIRST_LINE": ("Welcome. Create the first account: it is the administrator."
-                       if setting_up else "Sign in to continue."),
-        # What went wrong, said on the page: a wrong or short password used to reload it silently.
-        "ERROR_LINE": f'<p class="error" role="alert">{html.escape(error)}</p>' if error else "",
-        "USER_VALUE": html.escape(named),
-        # The cursor starts where there is something to type.
-        "USER_STATE": "required" if named and not setting_up else "required autofocus",
-        "PASSWORD_FOCUS": "autofocus" if named and not setting_up else "",
-        "PASSWORD_MODE": "new-password" if setting_up else "current-password",
-        "CONFIRM_ROW": ('<div class="row"><label for="again">Repeat password</label>'
-                        '<input type="password" id="again" name="again" '
-                        'autocomplete="new-password" required></div>') if setting_up else "",
-        "BUTTON_LABEL": "Create account" if setting_up else "Sign in",
-        "HINT_LINE": ('<p class="hint">Your changes are signed with this name. The password needs at '
-                      f'least {account.MIN_LENGTH} characters.</p>') if setting_up else "",
-    }
-    for key, value in replacements.items():
-        page = page.replace(key, value)
-    return HTMLResponse(page)
-
-
-@app.get("/unlock", response_class=HTMLResponse)
-def unlock_form():
-    return unlock_page()
-
-
-@app.post("/unlock")
-def unlock(request: Request, password: str = Form(""), user: str = Form(""),
-           again: str = Form("")):
-    caller = request.client.host if request.client else "?"
-    if not lock.ready:
-        if password != again:
-            return unlock_page("The two passwords don't match.", user)
-        try:
-            name = account.write_account(user, password)
-        except ValueError as e:
-            return unlock_page(str(e), user)
-        audit.record(config.db_path, name, "account.create", None, "sign up", caller)
-        return _unlocked(name)
-
-    typed = (user or "").strip()
-    try:
-        name = lock.authenticate(typed, password)
-    except account.TooManyAttempts as e:
-        return unlock_page(str(e))
-    if name is None:
-        audit.record(config.db_path, typed or lock.user, "unlock.refused", None, "wrong user or password", caller)
-        return unlock_page("Wrong user or password.", user)
-    audit.record(config.db_path, name, "unlock", None, None, caller)
-    return _unlocked(name)
-
-
-def _unlocked(name):
-    response = RedirectResponse("/", status_code=303)
-    response.set_cookie(account.COOKIE, lock.new_session(user=name),
-                        max_age=account.SESSION_HOURS * 3600, httponly=True, samesite="strict",
-                        path="/")
-    return response
-
-
-@app.post("/lock")
-def lock_again(request: Request):
-    event(request, "lock")
-    response = RedirectResponse("/unlock", status_code=303)
-    response.delete_cookie(account.COOKIE, path="/")
     return response
 
 
@@ -470,6 +367,24 @@ async def same_origin(request: Request, call_next):
         same_site = request.headers.get("sec-fetch-site") == "same-origin"
         if not same_site and not origin.startswith(mine):
             return JSONResponse({"detail": "Refused: that request came from somewhere else."}, 403)
+    return await call_next(request)
+
+
+LOCAL_HOSTS = ("127.0.0.1", "localhost", "[::1]")
+
+
+@app.middleware("http")
+async def local_name_only(request: Request, call_next):
+    """Only answer to the names of this machine.
+
+    There is no sign-in, so a web page that points its own name at 127.0.0.1 (DNS rebinding) would
+    otherwise be "same origin" with us: it could read everything and pass the origin check above.
+    Its requests still carry its own name in the Host header, and that is refused here.
+    """
+    host = (request.headers.get("host") or "").lower()
+    name = host.rsplit(":", 1)[0] if not host.endswith("]") else host
+    if name not in LOCAL_HOSTS:
+        return JSONResponse({"detail": "Refused: unknown host name."}, 403)
     return await call_next(request)
 
 
@@ -2102,65 +2017,11 @@ def test_bank_drop(request: Request):
     return {"ok": True}
 
 
-# ---- users and roles --------------------------------------------------------------
-
-class UserBody(BaseModel):
-    user: str
-    role: str = "buyer"
-    password: str = ""
-
-
-class RoleBody(BaseModel):
-    role: str
-
-
-class PasswordBody(BaseModel):
-    password: str = ""
-    old: str = ""
-    new: str = ""
-
+# ---- audit ------------------------------------------------------------------------
 
 @app.get("/api/audit/verify")
 def verify_audit():
     return audit.verify(config.db_path)
-
-
-@app.get("/api/users")
-def read_users(request: Request):
-    return {"users": account.users(), "roles": list(account.ROLES), "me": request.state.user}
-
-
-@app.post("/api/users")
-def add_user(request: Request, body: UserBody):
-    _do(request, "user.add", body.user, lambda: account.add_user(body.user, body.role, body.password))
-    return read_users(request)
-
-
-@app.put("/api/users/{name}/role")
-def set_user_role(request: Request, name: str, body: RoleBody):
-    _do(request, "user.role", name, lambda: account.set_role(name, body.role))
-    return read_users(request)
-
-
-@app.put("/api/users/{name}/password")
-def reset_user_password(request: Request, name: str, body: PasswordBody):
-    _do(request, "user.reset", name, lambda: account.reset_password(name, body.password))
-    return read_users(request)
-
-
-@app.delete("/api/users/{name}")
-def delete_user(request: Request, name: str):
-    if name.strip().upper() == (request.state.user or "").upper():
-        raise HTTPException(422, "You cannot remove the account you are using.")
-    _do(request, "user.remove", name, lambda: account.remove_user(name))
-    return read_users(request)
-
-
-@app.post("/api/account/password")
-def change_my_password(request: Request, body: PasswordBody):
-    _do(request, "user.password", request.state.user, lambda: account.change_own_password(
-        request.state.user, body.old, body.new))
-    return {"ok": True}
 
 
 # ---- receiving and counting -----------------------------
@@ -2811,7 +2672,7 @@ def read_shortcuts():
 
 @app.post("/api/terminal")
 def open_terminal(request: Request):
-    """A terminal window in the program's folder, opened outside this one. Admin only."""
+    """A terminal window in the program's folder, opened outside this one."""
     try:
         opened = shortcuts.open_terminal()
     except (RuntimeError, OSError) as e:

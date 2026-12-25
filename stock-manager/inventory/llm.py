@@ -236,13 +236,17 @@ class ClaudeCodeBackend:
             name = stem + self.SUFFIXES.get(media_type, ".jpg")
             (Path(tmp) / name).write_bytes(data)
             prompt = f"Read the file ./{name} ({what}), then answer.\n\n{instructions}"
-            return await self._run(prompt, schema, cwd=tmp, tools="Read")
+            return await self._run(prompt, schema, cwd=tmp, tools="Read", allow=f"Read(./{name})")
 
-    async def _run(self, prompt, schema, cwd, tools="", system=None):
+    async def _run(self, prompt, schema, cwd, tools="", system=None, allow=None):
+        # The document is not trusted: a mailed PDF can carry instructions. So Claude may read that
+        # one file and nothing else. dontAsk refuses whatever is not allowed here, the user's own
+        # settings (which may allow more) are not loaded, and no MCP server is started.
         args = [self.binary, "-p", "--output-format", "json", "--json-schema", json.dumps(schema),
-                "--no-session-persistence", "--tools", tools]
-        if tools:
-            args += ["--allowedTools", tools]
+                "--no-session-persistence", "--tools", tools, "--permission-mode", "dontAsk",
+                "--setting-sources", "project", "--strict-mcp-config"]
+        if allow:
+            args += ["--allowedTools", allow]
         if system:
             args += ["--system-prompt", system]
         if self.model:

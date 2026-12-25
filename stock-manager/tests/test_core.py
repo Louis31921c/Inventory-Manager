@@ -69,8 +69,8 @@ def settings_of_their_own(monkeypatch):
     server is imported, so the mailbox it names is cleared: a test about a mailbox that
     is not set up must not meet the real one.
     """
-    # A desktop that skips the password screen must not switch the lock off in the tests.
-    monkeypatch.setenv("STOCK_NO_PASSWORD", "0")
+    # Changes are signed with this name, whoever runs the suite.
+    monkeypatch.setenv("STOCK_USER", "ALEX")
     for name in ("MAIL_PROVIDER", "IMAP_HOST", "IMAP_USER", "IMAP_PASSWORD", "IMAP_PORT",
                  "IMAP_SECURITY", "IMAP_FOLDER", "IMAP_AUTO_READ", "IMAP_MARK_READ",
                  "MAIL_EVERY_MINUTES"):
@@ -232,7 +232,11 @@ async def test_claude_extract(fake_claude):
     seen = json.loads(log.read_text())
     assert seen["files"] == ["note.jpg"] and "./note.jpg" in seen["prompt"]
     args = seen["args"]
-    assert args[args.index("--tools") + 1] == "Read" and args[args.index("--allowedTools") + 1] == "Read"
+    # Only the document itself may be read: not the rest of the disk, whatever the document asks.
+    assert args[args.index("--tools") + 1] == "Read"
+    assert args[args.index("--allowedTools") + 1] == "Read(./note.jpg)"
+    assert args[args.index("--permission-mode") + 1] == "dontAsk"
+    assert args[args.index("--setting-sources") + 1] == "project" and "--strict-mcp-config" in args
     assert json.loads(args[args.index("--json-schema") + 1]) == llm.EXTRACT_SCHEMA
     assert not pathlib.Path(seen["cwd"]).exists()
 
@@ -241,7 +245,8 @@ async def test_claude_sql(fake_claude):
     backend, log = fake_claude(ok_result({"sql": "SELECT 1", "note": None}))
     assert await backend.to_sql("how many?") == ("SELECT 1", None)
     args = json.loads(log.read_text())["args"]
-    assert args[args.index("--tools") + 1] == ""
+    assert args[args.index("--tools") + 1] == "" and "--allowedTools" not in args
+    assert args[args.index("--permission-mode") + 1] == "dontAsk"
     assert "DuckDB" in args[args.index("--system-prompt") + 1]
 
 
@@ -910,57 +915,11 @@ def test_backup_snapshot_round_trip(tmp_path):
     assert counts["inventory_lines"] == 2
 
 
-def test_account_file_and_password(tmp_path):
-    from inventory import account
-
-    path = tmp_path / "account.json"
-    assert account.read_account(path) is None
-    with pytest.raises(ValueError):
-        account.write_account("alex", "short", path)
-    with pytest.raises(ValueError):
-        account.write_account("bad:name", "longenough", path)
-
-    assert account.write_account("alex", "correct horse", path) == "ALEX"
-    stored = account.read_account(path)
-    assert stored["user"] == "ALEX" and "$" in stored["hash"]
-    assert oct(path.stat().st_mode)[-3:] == "600"
-    assert account.check_password("correct horse", stored["hash"])
-    assert not account.check_password("wrong", stored["hash"])
-
-    account.change_password("correct horse", "another one", path)
-    assert account.check_password("another one", account.read_account(path)["hash"])
-    with pytest.raises(ValueError):
-        account.change_password("not it", "whatever else", path)
-
-
-def test_lock_sessions_and_rate_limit(tmp_path):
-    from inventory import account
-
-    path = tmp_path / "account.json"
-    account.write_account("alex", "correct horse", path)
-    lock = account.Lock(tmp_path, path)
-
-    assert lock.ready and lock.user == "ALEX"
-    assert lock.unlock("correct horse")
-    cookie = lock.new_session()
-    assert lock.read_session(cookie) == "ALEX"
-    assert lock.read_session(None) is None
-    assert lock.read_session(cookie.rpartition(".")[0] + ".deadbeef") is None
-    assert lock.read_session(lock.new_session(hours=-1)) is None
-    assert account.Lock(tmp_path / "elsewhere", path).read_session(cookie) is None
-
-    for _ in range(account.MAX_ATTEMPTS):
-        assert not lock.unlock("wrong")
-    with pytest.raises(account.TooManyAttempts):
-        lock.unlock("correct horse")
-
-
-def test_server_locks_everything_until_the_password(tmp_path, monkeypatch):
+def test_the_server_opens_without_a_password(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
 
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
-    monkeypatch.delenv("STOCK_USER", raising=False)
 
     import importlib
 
@@ -970,57 +929,22 @@ def test_server_locks_everything_until_the_password(tmp_path, monkeypatch):
     importlib.reload(config_module)
     server = importlib.reload(server_module)
 
-    mine = {"origin": "http://testserver"}
-    with TestClient(server.app) as client:
-        assert client.get("/", follow_redirects=False).status_code == 303
-        assert client.get("/api/data").status_code == 401
-        assert ">Create account</button>" in client.get("/unlock").text
-
-        assert client.post("/unlock", data={"user": "alex", "password": "x"},
-                           headers={"origin": "http://evil.example"}).status_code == 403
-        assert client.post("/unlock", data={"user": "alex", "password": "x"}).status_code == 403
-
-        answer = client.post("/unlock", data={"user": "alex", "password": "correct horse",
-                                              "again": "nope"}, headers=mine,
-                             follow_redirects=False)
-        assert answer.status_code == 200
-        # The page says what went wrong and keeps the name that was typed.
-        assert "The two passwords don&#x27;t match." in answer.text and 'value="alex"' in answer.text
-        assert client.get("/api/data").status_code == 401
-        answer = client.post("/unlock", data={"user": "alex", "password": "correct horse",
-                                              "again": "correct horse"}, headers=mine,
-                             follow_redirects=False)
-        assert answer.status_code == 303
+    mine = {"origin": "http://127.0.0.1"}
+    with TestClient(server.app, base_url="http://127.0.0.1") as client:
+        assert client.get("/", follow_redirects=False).status_code == 200
         assert client.get("/api/data").json()["user"] == "ALEX"
-
-        assert client.post("/lock", headers=mine, follow_redirects=False).status_code == 303
-        assert client.get("/api/data").status_code == 401
-        page = client.get("/unlock").text
-        assert ">Sign in</button>" in page
-        assert "readonly" not in page
-
-        answer = client.post("/unlock", data={"user": "someone else",
-                                              "password": "correct horse"}, headers=mine,
-                             follow_redirects=False)
-        assert answer.status_code == 200
-        assert "Wrong user or password." in answer.text
-        assert client.get("/api/data").status_code == 401
-
-        answer = client.post("/unlock", data={"user": "alex", "password": "correct horse"},
-                             headers=mine, follow_redirects=False)
-        assert answer.status_code == 303
-        assert client.get("/api/data").status_code == 200
-        assert client.post("/lock", headers=mine, follow_redirects=False).status_code == 303
-
-        answer = client.post("/unlock", data={"password": "guess"}, headers=mine,
-                             follow_redirects=False)
-        assert answer.status_code == 200
-        assert client.get("/api/data").status_code == 401
-        answer = client.post("/unlock", data={"password": "correct horse"}, headers=mine,
-                             follow_redirects=False)
-        assert answer.status_code == 303
-        assert client.get("/api/data").status_code == 200
-        assert client.get("/").status_code == 200
+        for gone in ("/unlock", "/lock", "/api/users", "/api/account/password"):
+            assert client.post(gone, headers=mine).status_code in (404, 405)
+        # Another site still may not write.
+        assert client.post("/api/notes", json={},
+                           headers={"origin": "http://evil.example"}).status_code == 403
+        # A page that points its own name at this machine (DNS rebinding) gets nothing, read or write.
+        rebound = {"host": "evil.example:8800", "origin": "http://evil.example:8800"}
+        assert client.get("/api/data", headers=rebound).status_code == 403
+        assert client.get("/export/all/csv.zip", headers=rebound).status_code == 403
+        assert client.post("/api/notes", json={}, headers=rebound).status_code == 403
+        for name in ("localhost:8800", "127.0.0.1", "[::1]:8800"):
+            assert client.get("/api/data", headers={"host": name}).status_code == 200
 
 
 def legacy_database(path):
@@ -1258,10 +1182,8 @@ def test_planner_routes(tmp_path, monkeypatch):
     server = importlib.reload(server_module)
     planning_database(server.config.db_path)
 
-    mine = {"origin": "http://testserver"}
-    with TestClient(server.app) as client:
-        client.post("/unlock", data={"user": "alex", "password": "correct horse",
-                                     "again": "correct horse"}, headers=mine)
+    mine = {"origin": "http://127.0.0.1"}
+    with TestClient(server.app, base_url="http://127.0.0.1") as client:
 
         plan = client.get("/api/forecast?lead=7&service=95&horizon=14").json()
         assert plan["settings"]["lead_days"] == 7
@@ -1435,10 +1357,8 @@ def test_buffer_routes(tmp_path, monkeypatch):
     server = importlib.reload(server_module)
     buffer_database(server.config.db_path)
 
-    mine = {"origin": "http://testserver"}
-    with TestClient(server.app) as client:
-        client.post("/unlock", data={"user": "alex", "password": "correct horse",
-                                     "again": "correct horse"}, headers=mine)
+    mine = {"origin": "http://127.0.0.1"}
+    with TestClient(server.app, base_url="http://127.0.0.1") as client:
 
         answer = client.get("/api/ddmrp?cycle=14&horizon=6").json()
         assert answer["settings"] == {"cycle_days": 14, "horizon_weeks": 6}
@@ -1669,10 +1589,8 @@ def test_intake_routes(tmp_path, monkeypatch):
     importlib.reload(config_module)
     server = importlib.reload(server_module)
 
-    mine = {"origin": "http://testserver"}
-    with TestClient(server.app) as client:
-        client.post("/unlock", data={"user": "alex", "password": "correct horse",
-                                     "again": "correct horse"}, headers=mine)
+    mine = {"origin": "http://127.0.0.1"}
+    with TestClient(server.app, base_url="http://127.0.0.1") as client:
 
         answer = client.post("/api/intake", headers=mine, files=[
             ("files", ("lines.csv", b"article;qty;fournisseur;date livraison\n"
@@ -1748,10 +1666,8 @@ def test_a_spreadsheet_cannot_smuggle_a_formula(tmp_path, monkeypatch):
                             Line(article="BOLT M6", quantity=2)])
     db.save_note(server.config.db_path, note, "sha-formula", "", "ALEX")
 
-    mine = {"origin": "http://testserver"}
-    with TestClient(server.app) as client:
-        client.post("/unlock", data={"user": "alex", "password": "correct horse",
-                                     "again": "correct horse"}, headers=mine)
+    mine = {"origin": "http://127.0.0.1"}
+    with TestClient(server.app, base_url="http://127.0.0.1") as client:
 
         sheet = client.get("/export/inventory.csv").text
         assert "'=CMD" in sheet.upper()
@@ -1835,10 +1751,8 @@ def test_bill_routes(tmp_path, monkeypatch):
     importlib.reload(config_module)
     server = importlib.reload(server_module)
 
-    mine = {"origin": "http://testserver"}
-    with TestClient(server.app) as client:
-        client.post("/unlock", data={"user": "alex", "password": "correct horse",
-                                     "again": "correct horse"}, headers=mine)
+    mine = {"origin": "http://127.0.0.1"}
+    with TestClient(server.app, base_url="http://127.0.0.1") as client:
 
         empty = client.get("/api/bills").json()
         assert empty["months"] == [] and empty["summary"]["bills"] == 0
@@ -1986,10 +1900,8 @@ def test_mail_and_chat_settings_routes(tmp_path, monkeypatch):
     importlib.reload(config_module)
     server = importlib.reload(server_module)
 
-    mine = {"origin": "http://testserver"}
-    with TestClient(server.app) as client:
-        client.post("/unlock", data={"user": "alex", "password": "correct horse",
-                                     "again": "correct horse"}, headers=mine)
+    mine = {"origin": "http://127.0.0.1"}
+    with TestClient(server.app, base_url="http://127.0.0.1") as client:
 
         start = client.get("/api/mail/settings").json()
         assert start["current"]["configured"] is False
@@ -2077,7 +1989,7 @@ def test_the_bot_registers_its_commands(db_path, tmp_path):
     assert names["basket"] == ["shop", "items", "site", "work_item", "supplier"]
 
 
-def test_the_logo_is_served_before_the_password(tmp_path, monkeypatch):
+def test_the_logo_and_the_landing_picture_are_served(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
 
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
@@ -2092,21 +2004,12 @@ def test_the_logo_is_served_before_the_password(tmp_path, monkeypatch):
     importlib.reload(config_module)
     server = importlib.reload(server_module)
 
-    with TestClient(server.app) as client:
+    with TestClient(server.app, base_url="http://127.0.0.1") as client:
         for path in ("/logo.png", "/icon.png"):
             answer = client.get(path, follow_redirects=False)
             assert answer.status_code == 200
             assert answer.headers["content-type"] == "image/png"
             assert answer.content[:8] == b"\x89PNG\r\n\x1a\n"
-        page = client.get("/unlock").text
-        assert 'href="/icon.png"' in page
-        assert 'url("/logo.png")' in page
-
-        # The landing picture belongs to the app page, so it waits for the password.
-        assert client.get("/landing.png", follow_redirects=False).status_code == 303
-        client.post("/unlock", data={"user": "alex", "password": "correct horse",
-                                     "again": "correct horse"},
-                    headers={"origin": "http://testserver"})
         answer = client.get("/landing.png")
         assert answer.status_code == 200 and answer.content[:8] == b"\x89PNG\r\n\x1a\n"
 
@@ -2172,10 +2075,8 @@ def test_quote_and_stock_routes(tmp_path, monkeypatch):
     importlib.reload(config_module)
     server = importlib.reload(server_module)
 
-    mine = {"origin": "http://testserver"}
-    with TestClient(server.app) as client:
-        client.post("/unlock", data={"user": "alex", "password": "correct horse",
-                                     "again": "correct horse"}, headers=mine)
+    mine = {"origin": "http://127.0.0.1"}
+    with TestClient(server.app, base_url="http://127.0.0.1") as client:
 
         assert client.get("/api/quotes").json()["quotes"] == []
         saved = client.post("/api/quotes", headers=mine,
@@ -2452,10 +2353,8 @@ def test_route_screen_routes(tmp_path, monkeypatch):
     importlib.reload(config_module)
     server = importlib.reload(server_module)
 
-    mine = {"origin": "http://testserver"}
-    with TestClient(server.app) as client:
-        client.post("/unlock", data={"user": "alex", "password": "correct horse",
-                                     "again": "correct horse"}, headers=mine)
+    mine = {"origin": "http://127.0.0.1"}
+    with TestClient(server.app, base_url="http://127.0.0.1") as client:
 
         screen = client.get("/api/route").json()
         assert [van["name"] for van in screen["vehicles"]] == [
@@ -2540,7 +2439,7 @@ def test_the_menu_bar_ends_with_system_and_help():
     assert bar.index('class="menubar-gap"') < bar.index('id="system-menu"') < bar.index('id="menu-help"')
 
 
-def test_the_tool_row_keeps_nothing_but_remember_me_and_exit():
+def test_the_tool_row_keeps_nothing_but_exit():
     from inventory import server as server_module
 
     page = server_module.PAGE.read_text()
@@ -2548,7 +2447,7 @@ def test_the_tool_row_keeps_nothing_but_remember_me_and_exit():
     for gone in ['id="command"', 'id="tool-refresh"', 'id="tool-find"',
                  'id="tool-export"', 'id="tool-planner"']:
         assert gone not in row
-    assert 'id="lock-form"' in row and 'id="quit-form"' in row
+    assert 'id="lock-form"' not in row and 'id="quit-form"' in row
 
 
 def test_the_inventory_name_rolls_its_cards_down():
@@ -3024,10 +2923,8 @@ def test_an_empty_draft_is_an_answer_not_a_failure(tmp_path, monkeypatch):
     importlib.reload(config_module)
     server = importlib.reload(server_module)
 
-    mine = {"origin": "http://testserver"}
-    with TestClient(server.app) as client:
-        client.post("/unlock", data={"user": "alex", "password": "correct horse",
-                                     "again": "correct horse"}, headers=mine)
+    mine = {"origin": "http://127.0.0.1"}
+    with TestClient(server.app, base_url="http://127.0.0.1") as client:
         db.save_note(server.config.db_path,
                      make_note(lines=[Line(article="BOLT M6", quantity=500)]), "a", "a.jpg")
 
@@ -3074,10 +2971,8 @@ def test_naming_an_article_asks_plutus_for_that_one(tmp_path, monkeypatch):
     importlib.reload(config_module)
     server = importlib.reload(server_module)
 
-    mine = {"origin": "http://testserver"}
-    with TestClient(server.app) as client:
-        client.post("/unlock", data={"user": "alex", "password": "correct horse",
-                                     "again": "correct horse"}, headers=mine)
+    mine = {"origin": "http://127.0.0.1"}
+    with TestClient(server.app, base_url="http://127.0.0.1") as client:
         db.save_note(server.config.db_path,
                      make_note(lines=[Line(article="RONDELLE M8", quantity=5000)]), "a", "a.jpg")
 
@@ -3226,10 +3121,8 @@ def test_the_chain_route_answers_with_the_log_and_the_bots(tmp_path, monkeypatch
     importlib.reload(config_module)
     server = importlib.reload(server_module)
 
-    mine = {"origin": "http://testserver"}
-    with TestClient(server.app) as client:
-        client.post("/unlock", data={"user": "alex", "password": "correct horse",
-                                     "again": "correct horse"}, headers=mine)
+    mine = {"origin": "http://127.0.0.1"}
+    with TestClient(server.app, base_url="http://127.0.0.1") as client:
         request_id = gate.ask(server.config.db_path,
                               gate.look(server.config.db_path, [a_basket()]), asked_by="ALEX")
         gate.approve(server.config.db_path, request_id, "ALEX")
@@ -3343,10 +3236,8 @@ def test_the_chain_answers_with_what_waits_and_what_nobody_bought(tmp_path, monk
     importlib.reload(config_module)
     server = importlib.reload(server_module)
 
-    mine = {"origin": "http://testserver"}
-    with TestClient(server.app) as client:
-        client.post("/unlock", data={"user": "alex", "password": "correct horse",
-                                     "again": "correct horse"}, headers=mine)
+    mine = {"origin": "http://127.0.0.1"}
+    with TestClient(server.app, base_url="http://127.0.0.1") as client:
 
         request_id = gate.ask(server.config.db_path,
                               gate.look(server.config.db_path, [a_basket()]), asked_by="ALEX")
@@ -3383,10 +3274,8 @@ def test_a_held_basket_is_not_also_counted_as_one_nobody_bought(tmp_path, monkey
     importlib.reload(config_module)
     server = importlib.reload(server_module)
 
-    mine = {"origin": "http://testserver"}
-    with TestClient(server.app) as client:
-        client.post("/unlock", data={"user": "alex", "password": "correct horse",
-                                     "again": "correct horse"}, headers=mine)
+    mine = {"origin": "http://127.0.0.1"}
+    with TestClient(server.app, base_url="http://127.0.0.1") as client:
 
         # C99 asked and was held; C01 asked for nothing yet.
         baskets.add(server.config.db_path, "C99",
@@ -3420,10 +3309,8 @@ def test_red_is_only_ever_something_actually_wrong(tmp_path, monkeypatch):
     importlib.reload(config_module)
     server = importlib.reload(server_module)
 
-    mine = {"origin": "http://testserver"}
-    with TestClient(server.app) as client:
-        client.post("/unlock", data={"user": "alex", "password": "correct horse",
-                                     "again": "correct horse"}, headers=mine)
+    mine = {"origin": "http://127.0.0.1"}
+    with TestClient(server.app, base_url="http://127.0.0.1") as client:
         monkeypatch.setattr(agents, "claude_binary", lambda: "/somewhere/claude")
 
         request_id = gate.ask(server.config.db_path,
@@ -3583,10 +3470,8 @@ def test_the_step_route_answers_for_each_wedge_and_refuses_one_that_is_not_there
     importlib.reload(config_module)
     server = importlib.reload(server_module)
 
-    mine = {"origin": "http://testserver"}
-    with TestClient(server.app) as client:
-        client.post("/unlock", data={"user": "alex", "password": "correct horse",
-                                     "again": "correct horse"}, headers=mine)
+    mine = {"origin": "http://127.0.0.1"}
+    with TestClient(server.app, base_url="http://127.0.0.1") as client:
         request_id = gate.ask(server.config.db_path,
                               gate.look(server.config.db_path, [a_basket()]), asked_by="ALEX")
         gate.approve(server.config.db_path, request_id, "ALEX")
@@ -3667,10 +3552,8 @@ def test_the_contact_book_fills_itself_while_the_page_is_reading_everything_else
 
     importlib.reload(config_module)
     server = importlib.reload(server_module)
-    mine = {"origin": "http://testserver"}
-    with TestClient(server.app) as client:
-        client.post("/unlock", data={"user": "alex", "password": "correct horse",
-                                     "again": "correct horse"}, headers=mine)
+    mine = {"origin": "http://127.0.0.1"}
+    with TestClient(server.app, base_url="http://127.0.0.1") as client:
         answers = []
 
         def read(path):
@@ -3987,10 +3870,8 @@ def test_stock_control_routes_refuse_in_words_and_answer_with_the_new_picture(tm
 
     importlib.reload(config_module)
     server = importlib.reload(server_module)
-    mine = {"origin": "http://testserver"}
-    with TestClient(server.app) as client:
-        client.post("/unlock", data={"user": "alex", "password": "correct horse",
-                                     "again": "correct horse"}, headers=mine)
+    mine = {"origin": "http://127.0.0.1"}
+    with TestClient(server.app, base_url="http://127.0.0.1") as client:
         db.save_note(server.config.db_path, make_note(
             delivery_date="2026-10-01", order_date="2026-09-20", site="NORD",
             lines=[Line(article="BOLT", quantity=50)]), "r1", "", "T")
@@ -5869,75 +5750,7 @@ def test_loose_permissions_are_tightened(tmp_path):
     assert vault.harden(folder) == []
 
 
-# ---- roles ---------------------------------------------------------------------------------
-
-def test_accounts_have_roles_and_the_first_one_stays_administrator(tmp_path):
-    from inventory import account
-
-    path = tmp_path / "account.json"
-    account.write_account("alex", "correct horse", path)
-    assert account.users(path) == [{"user": "ALEX", "role": "admin", "first": True,
-                                    "created_at": account.read_account(path)["created_at"]}]
-    account.add_user("marie", "buyer", "marie-password", path)
-    account.add_user("paul", "viewer", "paul-password", path)
-    with pytest.raises(ValueError):
-        account.add_user("Marie", "buyer", "another-pass", path)             # same name
-    with pytest.raises(ValueError):
-        account.add_user("zed", "boss", "zed-password", path)                # no such role
-    with pytest.raises(ValueError):
-        account.add_user("zed", "buyer", "short", path)
-    assert [(u["user"], u["role"]) for u in account.users(path)] == [("ALEX", "admin"), ("MARIE", "buyer"), ("PAUL", "viewer")]
-    assert "hash" not in str(account.users(path))
-
-    assert account.set_role("marie", "approver", path) == "MARIE"
-    with pytest.raises(ValueError):
-        account.set_role("alex", "viewer", path)                             # the first stays administrator
-    with pytest.raises(ValueError):
-        account.remove_user("alex", path)
-    lock = account.Lock(tmp_path, path)
-    assert lock.authenticate("marie", "marie-password") == "MARIE" and lock.role("MARIE") == "approver"
-    assert lock.authenticate("marie", "wrong") is None
-    assert lock.authenticate("", "correct horse") is None                     # several accounts: a name is needed
-    cookie = lock.new_session(user="MARIE")
-    assert lock.read_session(cookie) == "MARIE"
-    account.remove_user("marie", path)
-    assert lock.read_session(cookie) is None and lock.role("MARIE") is None  # a removed account loses its session
-
-    account.reset_password("paul", "a-new-password", path)
-    assert lock.authenticate("paul", "a-new-password") == "PAUL"
-    with pytest.raises(ValueError):
-        account.change_own_password("paul", "not it", "another-pass", path)
-    account.change_own_password("paul", "a-new-password", "third-password", path)
-    assert lock.authenticate("paul", "third-password") == "PAUL"
-
-
-def test_the_permission_table_covers_every_write_and_keeps_viewers_out_of_decisions():
-    from inventory import access, server
-
-    assert access.required_role("GET", "/api/data") == "viewer"
-    assert access.required_role("GET", "/api/users") == "admin"
-    assert access.required_role("POST", "/api/notes") == "buyer"                # the default for a write
-    assert access.required_role("DELETE", "/api/notes/3") == "approver"         # a delete is a decision
-    assert access.required_role("POST", "/api/gate/4/approve") == "approver"
-    assert access.required_role("POST", "/api/stockctl/adjust") == "approver"
-    assert access.required_role("POST", "/api/wallet/deposit") == "admin"
-    assert access.required_role("PUT", "/api/channels") == "admin"
-    assert access.required_role("PUT", "/api/charters/plutus/send_orders") == "admin"
-    assert access.required_role("POST", "/api/plutus/mode") == "admin"
-    assert access.required_role("POST", "/api/plutus/run") == "approver"
-    assert access.required_role("POST", "/api/payments/batch/2/executed") == "approver"
-    assert access.required_role("POST", "/api/account/password") == "viewer"
-    # Anything that moves money or sets the program up needs an approver at least; no write is left to a viewer.
-    for route in server.app.routes:
-        for method in sorted((getattr(route, "methods", None) or set()) - {"GET", "HEAD", "OPTIONS"}):
-            if route.path in ("/unlock", "/lock", "/exit", "/api/account/password"):
-                continue
-            assert access.required_role(method, route.path) != "viewer", (method, route.path)
-            if any(word in route.path for word in ("/wallet", "/bank", "/payer", "/charters", "/channels", "/users")):
-                assert access.required_role(method, route.path) == "admin", (method, route.path)
-
-
-def test_a_role_limits_what_the_browser_may_do_and_the_pages_carry_security_headers(tmp_path, monkeypatch):
+def test_the_pages_carry_security_headers(tmp_path, monkeypatch):
     import importlib
 
     from fastapi.testclient import TestClient
@@ -5945,58 +5758,19 @@ def test_a_role_limits_what_the_browser_may_do_and_the_pages_carry_security_head
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     monkeypatch.setenv("STOCK_VAULT_KEYRING", "0")
-    monkeypatch.delenv("STOCK_USER", raising=False)
     from inventory import config as config_module
     from inventory import server as server_module
 
     importlib.reload(config_module)
     server = importlib.reload(server_module)
-    mine = {"origin": "http://testserver"}
 
-    def sign_in(client, user, password, again=None):
-        data = {"user": user, "password": password}
-        if again:
-            data["again"] = again
-        return client.post("/unlock", data=data, headers=mine, follow_redirects=False)
-
-    with TestClient(server.app) as boss, TestClient(server.app) as buyer, TestClient(server.app) as viewer:
-        assert sign_in(boss, "alex", "correct horse", "correct horse").status_code == 303
-        home = boss.get("/api/data")
+    with TestClient(server.app, base_url="http://127.0.0.1") as client:
+        home = client.get("/api/data")
         for header, value in (("x-content-type-options", "nosniff"), ("x-frame-options", "DENY"),
                               ("referrer-policy", "same-origin"), ("cache-control", "no-store")):
             assert home.headers[header] == value
         assert "frame-ancestors 'none'" in home.headers["content-security-policy"]
-        assert "default-src 'self'" in boss.get("/unlock").headers["content-security-policy"]
-
-        made = boss.post("/api/users", json={"user": "marie", "role": "buyer", "password": "marie-password"}, headers=mine)
-        assert made.status_code == 200 and [u["user"] for u in made.json()["users"]] == ["ALEX", "MARIE"]
-        boss.post("/api/users", json={"user": "paul", "role": "viewer", "password": "paul-password"}, headers=mine)
-
-        assert sign_in(buyer, "marie", "marie-password").status_code == 303
-        assert sign_in(viewer, "paul", "paul-password").status_code == 303
-        assert sign_in(viewer, "paul", "wrong-password").status_code == 200
-
-        assert viewer.get("/api/data").status_code == 200
-        assert viewer.get("/api/users").status_code == 403
-        denied = viewer.post("/api/notes", json={}, headers=mine)
-        assert denied.status_code == 403 and "viewer may not do this" in denied.json()["detail"]
-        assert buyer.post("/api/notes", json={}, headers=mine).status_code != 403          # allowed to try
-        assert buyer.delete("/api/notes/1", headers=mine).status_code == 403              # a delete is a decision
-        assert buyer.post("/api/gate/1/approve", headers=mine).status_code == 403
-        assert buyer.put("/api/channels", json={"supplier": "A", "url": "https://a.example", "token": "x"},
-                         headers=mine).status_code == 403
-        assert buyer.get("/api/users").status_code == 403
-
-        assert boss.put("/api/users/MARIE/role", json={"role": "approver"}, headers=mine).status_code == 200
-        assert buyer.post("/api/gate/1/approve", headers=mine).status_code != 403          # the role is read on each request
-        assert boss.delete("/api/users/ALEX", headers=mine).status_code == 422              # not yourself
-        assert boss.delete("/api/users/PAUL", headers=mine).status_code == 200
-        assert viewer.get("/api/data").status_code == 401                                   # its account is gone
-
-        assert buyer.post("/api/account/password", json={"old": "marie-password", "new": "marie-new-pass"},
-                          headers=mine).status_code == 200
-        assert buyer.post("/api/account/password", json={"old": "marie-password", "new": "marie-again-1"},
-                          headers=mine).status_code == 422
+        assert "default-src 'self'" in client.get("/").headers["content-security-policy"]
 
 
 def test_the_audit_log_is_chained_and_an_edit_or_a_removal_shows(vault_home, db_path):
@@ -6030,10 +5804,10 @@ def test_the_audit_log_is_chained_and_an_edit_or_a_removal_shows(vault_home, db_
 
 
 def test_our_own_forms_pass_the_origin_check_and_other_sites_do_not(tmp_path, monkeypatch):
-    """A browser posting the sign-in form from our own page must get through; another site must not.
+    """A browser posting a form from our own page must get through; another site must not.
 
-    With "Referrer-Policy: no-referrer" a browser sends "Origin: null" on a plain form post, and the
-    first account could not be made at all. Sec-Fetch-Site is what a browser says about who sent it.
+    With "Referrer-Policy: no-referrer" a browser sends "Origin: null" on a plain form post. Sec-Fetch-Site
+    is what a browser says about who sent it.
     """
     import importlib
 
@@ -6042,19 +5816,16 @@ def test_our_own_forms_pass_the_origin_check_and_other_sites_do_not(tmp_path, mo
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     monkeypatch.setenv("STOCK_VAULT_KEYRING", "0")
-    monkeypatch.delenv("STOCK_USER", raising=False)
     from inventory import config as config_module
     from inventory import server as server_module
 
     importlib.reload(config_module)
     server = importlib.reload(server_module)
-    form = {"user": "alex", "password": "correct horse", "again": "correct horse"}
-    with TestClient(server.app) as client:
-        page = client.get("/unlock")
-        assert page.headers["referrer-policy"] == "same-origin"
-        foreign = client.post("/unlock", data=form, follow_redirects=False,
+    with TestClient(server.app, base_url="http://127.0.0.1") as client:
+        assert client.get("/").headers["referrer-policy"] == "same-origin"
+        foreign = client.post("/api/notes", json={},
                               headers={"origin": "null", "sec-fetch-site": "cross-site"})
         assert foreign.status_code == 403
-        own = client.post("/unlock", data=form, follow_redirects=False,
+        own = client.post("/api/notes", json={},
                           headers={"origin": "null", "sec-fetch-site": "same-origin"})
-        assert own.status_code == 303
+        assert own.status_code != 403

@@ -7,9 +7,7 @@ import hashlib
 import sys
 from pathlib import Path
 
-from dataclasses import replace
-
-from . import (account, alerts, archive, audit, backup, catalog, db, llm, photos, sync,
+from . import (alerts, archive, audit, backup, catalog, db, llm, photos, sync,
                vocabulary)
 from .config import load_config, settings_file
 from .tui import read_image
@@ -29,11 +27,7 @@ def table(columns, rows, limit=None):
         print("  ".join(value.ljust(width) for value, width in zip(row, widths)))
 
 
-def ready(config, chosen_user=None):
-    """The account name signs the changes unless --user says otherwise."""
-    stored = account.read_account()
-    if stored and not chosen_user:
-        config = replace(config, user=stored["user"])
+def ready(config):
     db.init(config.db_path)
     config.images_dir.mkdir(parents=True, exist_ok=True)
     return config
@@ -223,36 +217,10 @@ def cmd_sync(config, args):
     return 0
 
 
-def cmd_password(config, args):
-    import getpass
-
-    stored = account.read_account()
-    if stored is None:
-        name = input("name for your changes: ").strip()
-        first = getpass.getpass("new password: ")
-        if first != getpass.getpass("again: "):
-            print("the two passwords are different", file=sys.stderr)
-            return 1
-        account.write_account(name, first)
-        print(f"password set for {account.read_account()['user']}")
-        return 0
-
-    old = getpass.getpass("current password: ")
-    first = getpass.getpass("new password: ")
-    if first != getpass.getpass("again: "):
-        print("the two passwords are different", file=sys.stderr)
-        return 1
-    account.change_password(old, first)
-    print("password changed")
-    return 0
-
-
 def cmd_where(config, args):
     info = db.storage(config.db_path, config.data_dir, config.images_dir)
-    stored = account.read_account()
     rows = [["data", config.data_dir], ["database", config.db_path], ["photos", config.images_dir],
-            ["settings", settings_file()], ["account", account.account_file()],
-            ["password set", "yes" if stored else "no, the app asks on first run"],
+            ["settings", settings_file()],
             ["user", config.user], ["model", config.backend],
             ["database size", f"{info['database_bytes'] / 1e6:.1f} MB"],
             ["photos size", f"{info['photo_bytes'] / 1e6:.1f} MB ({info['photo_count']} files)"]]
@@ -347,9 +315,6 @@ def build_parser():
     bring.add_argument("--photos-from", help="folder of photos to copy in with --file")
     bring.set_defaults(func=cmd_sync)
 
-    password = sub.add_parser("password", help="set or change the password the app asks for")
-    password.set_defaults(func=cmd_password)
-
     where = sub.add_parser("where", help="where the data and settings live")
     where.set_defaults(func=cmd_where)
 
@@ -369,7 +334,7 @@ def build_parser():
 def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
-    config = ready(load_config(args.data, args.user), args.user)
+    config = ready(load_config(args.data, args.user))
     func = getattr(args, "func", cmd_tui)
     try:
         return func(config, args)

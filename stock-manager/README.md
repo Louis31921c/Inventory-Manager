@@ -61,7 +61,7 @@ Every new rule starts in a test mode that only pretends, and a kill switch stops
 
 ## Safe by default
 
-- It only listens on your own computer, and asks for a password when it opens.
+- It only listens on your own computer, and opens without a password.
 - The database and settings can be read by your account only.
 - Every save, correction, order and export is written to a log that cannot be edited without
   it showing, so you can always see who did what.
@@ -83,8 +83,8 @@ pipx install git+https://github.com/Louis31921c/Inventory-Manager.git#subdirecto
 stock-manager
 ```
 
-The first time, you choose a name and a password. A new database starts empty: add your
-suppliers, then photograph or import your first delivery notes.
+Your changes are signed with your login name (set `STOCK_USER` to use another). A new
+database starts empty: add your suppliers, then photograph or import your first delivery notes.
 
 To read photos you need an AI model. The default is the Claude Code command line, already
 signed in on your computer (no key needed); Gemini also works. Everything except reading

@@ -161,10 +161,9 @@ Terminus's decisions are signed TERMINUS in the gate's sealed log. Lines Plutus 
 
 | Guard | Detail |
 |---|---|
-| Network | Loopback only, random port |
-| Password | scrypt (N=2^14, r=8, p=1), 8 characters minimum, 5 wrong tries pause for 5 minutes |
-| Session | Signed cookie, SameSite strict, 12 hours. Origin check on every write |
-| Files | Database, settings and account file mode 0600, data folder 0700 |
+| Network | Loopback only, random port. Requests must name 127.0.0.1, localhost or [::1] (no DNS rebinding) |
+| Sign-in | None: whoever opens the window works under the login name (or `STOCK_USER`). Origin check on every write |
+| Files | Database and settings file mode 0600, data folder 0700 |
 | SQL screen | One statement, SELECT only, external file access off, 500 rows |
 | Backups | `stock backup`, encrypted with AES-256-CBC (PBKDF2, 200,000 rounds) when `BACKUP_PASSPHRASE` is set |
 | Audit | Every change recorded with user, time and detail. Failures are logged and can raise an SMS alert (Twilio or a webhook, 6 an hour at most) |
@@ -188,7 +187,7 @@ Exports: inventory, purchase orders, bills and quotes as CSV, XLSX or Parquet (`
 
 ## 15. Command line
 
-`stock run | read | search | ask | sql | export | backup | restore | vocab | audit | errors | sync | password | where | shrink | archive`. A new database starts empty.
+`stock run | read | search | ask | sql | export | backup | restore | vocab | audit | errors | sync | where | shrink | archive`. A new database starts empty.
 
 ## 16. Not built
 
